@@ -16,6 +16,7 @@
     "storage",
     "keyItems",
     "lanterns",
+    "world",
     "bosses",
     "integrity"
    ],
@@ -278,6 +279,89 @@
       },
       "lit": {
        "type": "string"
+      }
+     }
+    },
+    "world": {
+     "type": "object",
+     "required": [
+      "gates",
+      "npc",
+      "cutscenes",
+      "keyEvents"
+     ],
+     "properties": {
+      "gates": {
+       "type": "object",
+       "required": [
+        "open",
+        "total",
+        "byArea"
+       ],
+       "properties": {
+        "open": {
+         "type": "integer"
+        },
+        "total": {
+         "type": "integer"
+        },
+        "byArea": {
+         "type": "string"
+        }
+       }
+      },
+      "npc": {
+       "type": "object",
+       "required": [
+        "blocks",
+        "flagsSet",
+        "flagsTotal"
+       ],
+       "properties": {
+        "blocks": {
+         "type": "string"
+        },
+        "flagsSet": {
+         "type": "integer"
+        },
+        "flagsTotal": {
+         "type": "integer"
+        }
+       }
+      },
+      "cutscenes": {
+       "type": "object",
+       "required": [
+        "seen",
+        "flagsSet",
+        "total"
+       ],
+       "properties": {
+        "seen": {
+         "type": "string"
+        },
+        "flagsSet": {
+         "type": "integer"
+        },
+        "total": {
+         "type": "integer"
+        }
+       }
+      },
+      "keyEvents": {
+       "type": "object",
+       "required": [
+        "set",
+        "total"
+       ],
+       "properties": {
+        "set": {
+         "type": "integer"
+        },
+        "total": {
+         "type": "integer"
+        }
+       }
       }
      }
     },

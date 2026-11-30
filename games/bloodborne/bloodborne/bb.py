@@ -3,7 +3,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-from . import gear, lanterns, layout, records
+from . import gear, lanterns, layout, records, world
 from .bosses import BOSSES
 from .container import check, read, u32
 
@@ -108,6 +108,7 @@ def summarize(path_or_bytes, name: str = "") -> dict:
     out["keyItems"] = _grouped(records.read(data, lay.key, layout.KEY_SLOTS))
     flags = {n: all((data[lay.aob + off] & mask) == mask for off, mask in fl) for n, fl in BOSSES}
     out["lanterns"] = lanterns.read(data, lay)
+    out["world"] = world.read(data, lay)
     out["bosses"] = {"tracked": len(BOSSES), "defeated": [n for n, dead in flags.items() if dead]}
     decoded = HEADER + 185 + (layout.INV_SLOTS + layout.STORAGE_SLOTS + layout.KEY_SLOTS) * layout.SLOT + len(BOSSES) * 1
     out["integrity"] = {
