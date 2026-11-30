@@ -1,6 +1,7 @@
 // Line-for-line port of bloodborne/{container,layout,records,gear,lanterns,bb}.py. The Python reader is the reference:
 // tools/parity.mjs runs both on the same saves and compares the summary, key order included.
 import { BOSSES } from './bosses.js'
+import { readWorld } from './world.js'
 import { isSet } from './flags.js'
 
 export const SIZE = 0x140000
@@ -172,6 +173,7 @@ export function summarize(bytes, name = '', db = {}) {
   const lamps = db.lamps || []
   out.lanterns = { known: lamps.length, lit: lamps.filter((x) => isSet(d, lay, x.flag)).map((x) => x.name) }
   const flags = BOSSES.map(([n, fl]) => [n, fl.every(([off, mask]) => (d[lay.aob + off] & mask) === mask)])
+  out.world = readWorld(d, lay, db.world)
   out.bosses = { tracked: BOSSES.length, defeated: flags.filter(([, dead]) => dead).map(([n]) => n) }
   out.integrity = {
     fileBytes: d.length, username: u, inventory: lay.inventory, storage: lay.storage, keyItems: lay.key, flags: lay.aob,

@@ -1,6 +1,7 @@
 // Port of bloodborne/combine.py: many summaries -> one history. sha1 is injected (node crypto or SubtleCrypto).
 import { summarize, BloodborneError } from './reader.js'
 import { render } from './render.js'
+import { worldDelta } from './world.js'
 
 const STATS = ['vigor', 'endurance', 'strength', 'skill', 'bloodtinge', 'arcane']
 const SNAP = /BB_(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})/
@@ -52,13 +53,31 @@ function step(a, b) {
     },
     gems: gained(sb.gems.map(gemText), sa.gems.map(gemText)),
     lampsLit: sb.lanterns.lit.filter((x) => !sa.lanterns.lit.includes(x)),
+    world: worldDelta(sa.world, sb.world),
     restored: b.playtimeMs < a.playtimeMs,
   }
 }
 
+const progressIn = (a, b) => b.playtimeMs >= a.playtimeMs && b.deaths >= a.deaths && a.bosses.every((x) => b.bosses.includes(x)) && a._s.lanterns.lit.every((x) => b._s.lanterns.lit.includes(x))
+
+// Runs of snapshots; a snapshot's parent is the latest earlier one whose progress it still contains (reloading an older save forks the run)
+function makeBranches(rows) {
+  const parent = rows.map((r, i) => { for (let j = i - 1; j >= 0; j--) if (progressIn(rows[j], r)) return j; return null })
+  const kids = rows.map((_, i) => parent.filter((p) => p === i).length)
+  const runOf = [], runs = []
+  parent.forEach((p, i) => {
+    if (p === null || kids[p] !== 1) { runs.push({ parent: p === null ? null : runOf[p], members: [i] }); runOf.push(runs.length - 1) }
+    else { runs[runOf[p]].members.push(i); runOf.push(runOf[p]) }
+  })
+  return runs.map((r, n) => {
+    const a = rows[r.members[0]], z = rows[r.members[r.members.length - 1]]
+    return { id: n, parent: r.parent, first: a.time, last: z.time, snapshots: r.members.length, playFrom: a.playtime, playTo: z.playtime, levelFrom: a.level, levelTo: z.level, bosses: z.bosses.length, lamps: z._s.lanterns.lit.length }
+  })
+}
+
 // files: [{ path, bytes, mtimeMs }]
 export async function history(files, db, sha1) {
-  const rows = [], skipped = []
+  let rows = [], skipped = []
   let empty = 0
   const seen = new Map()
   const ordered = files.map((f) => ({ ...f, t: stamp(f.path, f.mtimeMs) })).sort((a, b) => cmp(a.t, b.t))
@@ -71,7 +90,7 @@ export async function history(files, db, sha1) {
     if (s.empty) { empty++; continue }
     const digest = await sha1(f.bytes)
     if (seen.has(digest)) { seen.get(digest).copies++; continue }
-    const row = { time: f.t, path: f.path, copies: 1, playtimeMs: s.header.playtimeMs, playtime: s.header.playtime, ...s.character, bosses: s.bosses.defeated, _s: s }
+    const row = { time: f.t, path: f.path, copies: 1, playtimeMs: s.header.playtimeMs, playtime: s.header.playtime, ...s.character, bosses: s.bosses.defeated, lamps: s.lanterns.lit.length, gates: s.world ? s.world.gates.open : 0, npcFlags: s.world ? s.world.npc.flagsSet : 0, _s: s }
     seen.set(digest, row)
     rows.push(row)
   }
@@ -85,13 +104,17 @@ export async function history(files, db, sha1) {
     if (b.deaths < a.deaths) notes.push(`${b.time}: deaths went back from ${a.deaths} to ${b.deaths} (an older save was restored)`)
     const gone = a.bosses.filter((x) => !b.bosses.includes(x))
     if (gone.length) notes.push(`${b.time}: ${gone.join(', ')} no longer defeated (an older save was restored)`)
-    steps.push(step(a, b))
   }
+  for (let i = 1; i < rows.length; i++) steps.push(step(rows[i - 1], rows[i]))
+  const branches = makeBranches(rows)
   const firstSeen = new Map()
   for (const r of rows) for (const x of r.bosses) if (!firstSeen.has(x)) firstSeen.set(x, r.time)
+  const lampSeen = new Map()
+  for (const r of rows) for (const x of r._s.lanterns.lit) if (!lampSeen.has(x)) lampSeen.set(x, r.time)
   const latest = rows.length ? rows[rows.length - 1]._s : null
   for (const r of rows) delete r._s
-  return { snapshots: rows, emptySlots: empty, skipped, notes, changes: steps, bossTimeline: [...firstSeen].map(([boss, t]) => ({ boss, firstSeenDefeated: t })), latest }
+  return { snapshots: rows, emptySlots: empty, branches, skipped, notes, changes: steps, bossTimeline: [...firstSeen].map(([boss, t]) => ({ boss, firstSeenDefeated: t })),
+    lampTimeline: [...lampSeen].map(([lamp, t]) => ({ lamp, firstSeenLit: t })), latest }
 }
 
 function stepLines(c) {
@@ -110,37 +133,64 @@ function stepLines(c) {
   if (c.goods.changed.length) out.push('- Amounts: ' + c.goods.changed.join(', '))
   if (c.gems.length) out.push('- New blood gems and runes: ' + c.gems.join('; '))
   if (c.lampsLit.length) out.push('- Lamps lit: ' + c.lampsLit.join(', '))
+  const wd = c.world
+  if (Object.keys(wd.gates).length) out.push('- Gate flags opened: ' + Object.entries(wd.gates).map(([k, v]) => k + ' +' + v).join(', '))
+  if (wd.npc.length) out.push('- NPC states: ' + wd.npc.join(', '))
+  if (wd.cutscenes.length) out.push('- Cutscenes seen: ' + wd.cutscenes.join(', '))
   return out.length ? out : ['- No change in the tracked values.']
+}
+
+const moveKey = (r) => JSON.stringify([r.level, r.deaths, r.insight, STATS.map((k) => r.stats[k]), r.bosses.length, r.lamps, r.gates, r.npcFlags])
+
+function mermaid(br) {
+  const out = ['```mermaid', 'flowchart TD']
+  for (const b of br) {
+    const span = b.snapshots === 1 ? b.playFrom : `${b.playFrom} to ${b.playTo}`
+    const lv = b.levelFrom === b.levelTo ? `lv${b.levelFrom}` : `lv${b.levelFrom} to lv${b.levelTo}`
+    out.push(`  n${b.id}["${span}<br/>${b.snapshots} snapshot${b.snapshots === 1 ? '' : 's'} · ${lv}<br/>${b.bosses} bosses · ${b.lamps} lamps"]`)
+  }
+  for (const b of br) if (b.parent !== null) out.push(`  n${b.parent} --> n${b.id}`)
+  out.push('```')
+  return out
 }
 
 export function renderHistory(h) {
   const rows = h.snapshots
-  let out = ['# Bloodborne playthrough history', '']
+  const out = ['# Bloodborne: Combined Playthrough Timeline', '']
   if (!rows.length) return [...out, 'No saves with a character were found.', ''].join('\n')
-  const first = rows[0], last = rows[rows.length - 1], s = h.latest, eq = s.equipped
-  out.push('## Overview', '',
-    `**Character:** ${last.name}  `, `**Snapshots:** ${rows.length} distinct saves (${rows.reduce((a, r) => a + r.copies - 1, 0)} identical copies folded in)  `,
-    `**First:** ${first.time}  `, `**Latest:** ${last.time}  `,
-    `**Level:** ${first.level} to ${last.level}  `, `**Play time:** ${first.playtime} to ${last.playtime}  `, `**Deaths:** ${first.deaths} to ${last.deaths}  `,
-    `**Blood Echoes (latest):** ${fmt(last.bloodEchoes)}  `, `**Insight (latest):** ${last.insight}  `,
-    `**Bosses defeated:** ${last.bosses.length} of ${s.bosses.tracked}  `,
-    `**Lamps lit:** ${s.lanterns.lit.length} of ${s.lanterns.known}: ` + (s.lanterns.lit.join(', ') || 'none') + '  ',
-    '**Worn now:** ' + [...eq.weapons, ...eq.armor].map((x) => x || 'empty').join(', '), '',
-    '## Timeline', '',
-    '| Time | Level | Play time | Deaths | Echoes | Insight | Vig | End | Str | Skl | Blt | Arc | Bosses |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|')
-  for (const r of rows) out.push(`| ${r.time} | ${r.level} | ${r.playtime} | ${r.deaths} | ${fmt(r.bloodEchoes)} | ${r.insight} | ` + STATS.map((k) => r.stats[k]).join(' | ') + ` | ${r.bosses.length} |`)
+  const first = rows[0], last = rows[rows.length - 1], s = h.latest
+  out.push(`_Reconstructed from ${rows.length} distinct saves (${rows.reduce((a, r) => a + r.copies - 1, 0)} identical copies folded in), ${first.time} to ${last.time}. Every value comes from the save files; lamp and boss rows are event flags, which never clear._`, '',
+    `_Span: ${first.playtime} (lv${first.level}) to ${last.playtime} (lv${last.level}). Final: ${last.bosses.length} of ${s.bosses.tracked} bosses, ${s.lanterns.lit.length} of ${s.lanterns.known} lamps._`, '', '---', '',
+    `# Part 1: Current State (newest save: ${last.playtime}, lv${last.level})`, '')
+  out.push(...render(s).split('\n').slice(2).map((ln) => (ln.startsWith('#') ? '#' + ln : ln)))
+  out.push('', '# Part 2: Timeline', '', '## Branches', '',
+    "_Saves sorted by play time look like one line, but reloading an older save and playing on forks the run. A snapshot's parent is the latest earlier one whose progress it still contains (play time, deaths, bosses and lamps never go down)._", '')
+  const forks = h.branches.filter((b) => b.parent !== null).length
+  out.push(forks ? `_${forks} fork${forks === 1 ? '' : 's'}._` : '_No forks: one straight line._', '', ...mermaid(h.branches))
+  out.push('', '## Snapshots', '', '_Runs of consecutive snapshots where nothing tracked moved are collapsed to one row (echoes swing with every death, so they do not count as movement)._', '',
+    '| Play time | Time | Lv | Deaths | Echoes | Insight | Vig | End | Str | Skl | Blt | Arc | Bosses | Lamps | Gates | NPC flags |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|')
+  for (let i = 0; i < rows.length;) {
+    let j = i
+    while (j + 1 < rows.length && moveKey(rows[j + 1]) === moveKey(rows[i])) j++
+    const r = rows[j]
+    const when = j > i ? `${rows[i].playtime} - ${r.playtime} (${j - i + 1} snapshots, no change)` : r.playtime
+    out.push(`| ${when} | ${r.time} | ${r.level} | ${r.deaths} | ${fmt(r.bloodEchoes)} | ${r.insight} | ` + STATS.map((k) => r.stats[k]).join(' | ') + ` | ${r.bosses.length} | ${r.lamps} | ${r.gates} | ${r.npcFlags} |`)
+    i = j + 1
+  }
   out.push('', '## Checks', '')
   if (h.notes.length) out.push(...h.notes.map((n) => `- ${n}`))
   else out.push('- Stats and play time only grow across the snapshots: a straight line.')
-  out.push('', '## Boss timeline', '')
+  out.push('', '## Bosses: first appearance', '')
   if (h.bossTimeline.length) out.push(...h.bossTimeline.map((b) => `- ${b.boss}: first seen defeated in the snapshot of ${b.firstSeenDefeated}`))
   else out.push('No boss defeated in any snapshot.')
+  out.push('', '## Lamps: first appearance', '')
+  if (h.lampTimeline.length) out.push(...h.lampTimeline.map((l) => `- ${l.lamp}: first seen lit in the snapshot of ${l.firstSeenLit}`))
+  else out.push('No lamp lit in any snapshot.')
   if (h.changes.length) {
     out.push('', '## Between snapshots', '')
     for (const c of h.changes) out.push(`### ${c.time} (${c.playMs >= 0 ? '+' : '-'}${hms(Math.abs(c.playMs))} played since the previous snapshot)`, '', ...stepLines(c), '')
   }
-  out.push('## Latest save in full', '', ...render(s).split('\n').slice(2).map((ln) => (ln.startsWith('#') ? '#' + ln : ln)))
-  out.push(`**Empty slots passed over:** ${h.emptySlots}  `)
+  out.push(`- **Empty slots passed over:** ${h.emptySlots}`)
   if (h.skipped.length) {
     out.push('', `## Unreadable (${h.skipped.length})`, '')
     for (const [p, why] of h.skipped) { const parts = p.split('/'); out.push(`- ${parts[parts.length - 3] ?? ''}/${parts[parts.length - 1]}: ${why}`) }
