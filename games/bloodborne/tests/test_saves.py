@@ -178,6 +178,35 @@ class Flags(unittest.TestCase):
             self.assertIn("1 flag bits changed", r.stdout)
 
 
+class World(unittest.TestCase):
+    def test_gate_npc_and_cutscene_flags_are_read_by_id(self):
+        from bloodborne import flags, layout, world
+        d = bytearray(make_save())
+        lay = layout.find(bytes(d))
+        w = {"areas": {"24_1": "Central Yharnam"}, "gates": [{"flag": 12410116, "area": "24_1", "event": 12410110, "jp": "x", "en": "Door opened"}, {"flag": 12410117, "area": "24_1", "event": 12410110, "jp": "x", "en": "Door opened"}],
+             "npcBlocks": [{"name": "Eileen the Crow", "first": 1360, "last": 1379, "meaning": {"1367": "Henryk killed together"}}], "npcFlags": [{"flag": 1500, "area": "", "event": 0, "jp": "", "en": ""}],
+             "cutscenes": [{"flag": 12410000, "area": "24_1", "event": 12410000, "jp": "c", "en": "Cutscene after character creation"}], "keyEvents": []}
+        for f in (12410116, 1367, 12410000):
+            off, mask = flags.locate(f)
+            d[lay.aob + off] |= mask
+        r = world.read(bytes(d), lay, w)
+        self.assertEqual((r["gates"]["open"], r["gates"]["byArea"][0]["label"], r["gates"]["byArea"][0]["events"]), (1, "Central Yharnam", ["Door opened"]))
+        self.assertEqual(r["npc"]["blocks"][0]["states"], ["Henryk killed together"])
+        self.assertEqual(r["cutscenes"]["seen"], ["Cutscene after character creation"])
+        self.assertEqual(world.delta(world.read(make_save(), layout.find(make_save()), w), r)["gates"], {"Central Yharnam": 1})
+
+    def test_the_world_table_is_generated_and_progress_only_grows(self):
+        from bloodborne import world
+        if not world.table() or not SNAPSHOTS.exists():
+            self.skipTest("db_bb/world.json or the real snapshots are not here")
+        snaps = sorted(SNAPSHOTS.glob("BB_*/SPRJ0005/userdata0000"))
+        full = [s for s in (summarize(str(p), "x") for p in (snaps[0], snaps[1], snaps[-1])) if not s["empty"]]   # the first snapshot can be an empty slot
+        first, last = full[0], full[-1]
+        self.assertGreater(len(world.table()["gates"]), 300)
+        self.assertLessEqual(first["world"]["gates"]["open"], last["world"]["gates"]["open"])
+        self.assertLessEqual(first["world"]["npc"]["flagsSet"], last["world"]["npc"]["flagsSet"])
+
+
 class Reader(unittest.TestCase):
     def test_header_and_character_extras(self):
         s = summarize(make_save(play_ms=14334210, deaths=12), "x")
@@ -225,6 +254,7 @@ class Reader(unittest.TestCase):
             self.assertTrue(any("play time went back" in n for n in h["notes"]))
             self.assertTrue(any("no longer defeated" in n for n in h["notes"]))
             self.assertEqual(h["changes"][0]["bossesDefeated"], ["Cleric Beast"])
+            self.assertEqual([(b["parent"], b["snapshots"]) for b in h["branches"]], [(None, 1), (0, 1), (0, 1)])   # the restore forks the run
 
 
 @unittest.skipUnless(SNAPSHOTS.exists(), "no real snapshots on this machine")

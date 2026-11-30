@@ -55,6 +55,12 @@ Every story event is a numbered flag, and the save holds the whole store: **a po
 
 `tools/flagdiff.py older newer` maps every changed bit back to its flag id (and lamp name) through the same layout.
 
+## Gates, NPC steps, cutscenes (db_bb/world.json)
+
+`tools/gen_world.py PARTY_FLAGS_INC EVENT_DIR` writes `db_bb/world.json`: the flag ids of the categories shortcut_door (407), npc_quest (333 with ids of 10,000 or more), cutscene_seen (24) and key_event (55), each with the map and script event that owns it. The ids come from `party_flags.inc` of hazeyxd23/bloodborne_pc_windows_port (a table generated from the game's own EMEVD scripts, read as data); the event name is the developers' own name from the matching `.emeld` file (`ELD\0` header, count and offset at 0x10, string table offset at 0x48, pairs of event id and name offset), kept in Japanese as `jp` and shown in English from `db_bb/world_en.json`, which is translated by hand because a free language model invented event names when asked. `bloodborne/world.py` reads each flag through `flags.py` (the same store as lamps), `app/world.js` ports it, and parity holds on 390 files.
+
+**What it proves and does not.** Across 38 real snapshots the counts only grow (gate flags 21 to 58, NPC flags 38 to 87, cutscene flags 1 to 4), as event flags must. The event names of gates are generic ("door opened", "elevator first activation"), so the report names areas and events, not individual doors; a set flag can also be bookkeeping of the same event. Four NPC blocks (20 flags each: Annalise 1040, Alfred 1340, Eileen 1360, Valtr 1790) carry meanings from the engine's notes; every other NPC flag is only counted. The 1,287 item pickup flags are not read.
+
 **Sources:** hazeyxd23/bloodborne_pc_windows_port `docs/party/event_flags.md` and `gpu/shim/party/party_flags.inc` (a reverse-engineering of the 1.09 engine: the store layout, the id scheme, and per-category lists of flags: 83 boss-defeated, 110 lamp, 144 shortcut/door, 115 NPC quest, 1,287 item pickup, 22 cutscene), read as documentation only. Souls Modding Wiki's Bloodborne section lists the param tables and has an empty event flag page.
 
 ## Names
