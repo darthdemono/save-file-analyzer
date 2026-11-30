@@ -36,30 +36,59 @@ def _section(title: str, grp: dict) -> list[str]:
     return out + [""]
 
 
+_NOISE = ("state saved", "action removed", "first activation", "message", "inspected")
+
+
+def _world(w: dict | None) -> list[str]:
+    """Gates, NPC steps, cutscenes and key events. Names are the game's own script event names (db_bb/world.json), not claims about the world."""
+    if not w:
+        return []
+    g = w["gates"]
+    out = ["", f"### Gates, doors and shortcuts ({g['open']} of {g['total']} gate flags set)", "",
+           "_A gate flag is set by the script event that owns a door, lever, elevator or ladder; names are the game's event names, and one event can also set bookkeeping flags._", "",
+           "| Area | Set | Events with a flag set |", "|---|---|---|"]
+    for a in g["byArea"]:
+        if a["open"]:
+            ev = [e for e in a["events"] if not any(n in e.lower() for n in _NOISE) and not e.startswith("event ")]
+            out.append(f"| {a['label']} | {a['open']} of {a['total']} | {'; '.join(ev[:6]) + (' ...' if len(ev) > 6 else '') if ev else ''} |")
+    rest = [a["label"] for a in g["byArea"] if not a["open"]]
+    out += ["", "No gate flag set yet in: " + "; ".join(rest) + "." if rest else "Every area has a gate flag set."]
+    n = w["npc"]
+    out += ["", f"### NPC quest steps ({n['flagsSet']} of {n['flagsTotal']} NPC flags set)", ""]
+    out += [f"- **{b['name']}:** " + (", ".join(b["states"]) if b["states"] else "no state flag set") for b in n["blocks"]]
+    out += ["", "_Only the four NPCs whose state block the engine notes name are listed; the other NPC flags are counted, not named._"]
+    c = w["cutscenes"]
+    out += ["", f"### Cutscenes and story events ({c['flagsSet']} of {c['total']} cutscene flags set; {w['keyEvents']['set']} of {w['keyEvents']['total']} key-event flags set)", ""]
+    out += [f"- {x}" for x in c["seen"]] or ["None."]
+    return out
+
+
 def render(s: dict) -> str:
     out = [f"# Bloodborne save: {s['file']}", ""]
     if s["empty"]:
         return "\n".join(out + ["No character in this slot.", ""])
     c, h = s["character"], s["header"]
     out += [
-        f"**Character:** {c['name']}",
-        f"**Origin (id):** {c['origin']}",
-        f"**Level:** {c['level']}" + ("" if c["level"] == c["levelFromStats"] else f" (the stats add up to level {c['levelFromStats']}: check this save)"),
-        f"**Play time:** {h['playtime']}",
-        f"**Deaths:** {c['deaths']}",
-        f"**New Game cycle:** " + (f"NG+{c['newGameCycle']}" if c["newGameCycle"] else "NG (first playthrough)"),
-        f"**Blood Echoes:** {c['bloodEchoes']:,}",
-        f"**Insight:** {c['insight']}",
-        f"**Health:** {c['health']['current']} of {c['health']['base']}",
-        f"**Stamina:** {c['stamina']['current']} of {c['stamina']['base']}",
+        f"- **Character:** {c['name']}",
+        f"- **Origin (id):** {c['origin']}",
+        f"- **Level:** {c['level']}" + ("" if c["level"] == c["levelFromStats"] else f" (the stats add up to level {c['levelFromStats']}: check this save)"),
+        f"- **Play time:** {h['playtime']}",
+        f"- **Deaths:** {c['deaths']}",
+        f"- **New Game cycle:** " + (f"NG+{c['newGameCycle']}" if c["newGameCycle"] else "NG (first playthrough)"),
+        f"- **Blood Echoes:** {c['bloodEchoes']:,}",
+        f"- **Insight:** {c['insight']}",
+        f"- **Health:** {c['health']['current']} of {c['health']['base']}",
+        f"- **Stamina:** {c['stamina']['current']} of {c['stamina']['base']}",
         "",
-        "| Stat | Value |",
-        "|---|---|",
+        "### Attributes",
+        "",
+        "| " + " | ".join(k.title() for k in c["stats"]) + " |",
+        "|" + "---|" * len(c["stats"]),
+        "| " + " | ".join(str(v) for v in c["stats"].values()) + " |",
     ]
-    out += [f"| {k.title()} | {v} |" for k, v in c["stats"].items()]
     _GEMS[:] = s["gems"]
     eq = s["equipped"]
-    out += ["", "### Worn", "", "**Weapon slots (stored order):** " + ", ".join(x or "empty" for x in eq["weapons"]), "**Armor (head, chest, arms, legs):** " + ", ".join(x or "empty" for x in eq["armor"]), ""]
+    out += ["", "### Worn", "", "- **Weapon slots (stored order):** " + ", ".join(x or "empty" for x in eq["weapons"]), "- **Armor (head, chest, arms, legs):** " + ", ".join(x or "empty" for x in eq["armor"]), ""]
     out += [f"### Blood gems and runes ({len(s['gems'])})", ""]
     if s["gems"]:
         out += ["| Type | Shape | Effects | Fitted to |", "|---|---|---|---|"]
@@ -72,7 +101,8 @@ def render(s: dict) -> str:
     b = s["bosses"]
     out += ["", f"### Bosses defeated ({len(b['defeated'])} of {b['tracked']} tracked)", ""]
     out += [f"- {n}" for n in b["defeated"]] or ["None yet."]
+    out += _world(s.get("world"))
     out += [""] + _section("Inventory", s["inventory"]) + _section("Storage", s["storage"]) + _section("Key items", s["keyItems"])
     i = s["integrity"]
-    out += [f"**Decoded:** {i['decodedBytes']:,} of {i['fileBytes']:,} bytes. {i['note']}.", ""]
+    out += [f"- **Decoded:** {i['decodedBytes']:,} of {i['fileBytes']:,} bytes. {i['note']}.", ""]
     return "\n".join(out)

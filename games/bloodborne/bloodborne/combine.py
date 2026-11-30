@@ -4,6 +4,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from . import world
 from .bb import STATS, summarize
 from .container import BloodborneError
 from .render import render
@@ -91,8 +92,38 @@ def _step(a: dict, b: dict) -> dict:
                   "changed": [f"{n} {ma[n]} to {mb[n]}" for n in names if n in ma and n in mb and ma[n] != mb[n]]},
         "gems": _gained([_gem_text(g) for g in sb["gems"]], gems_a),      # by content: a gem's handle changes between saves
         "lampsLit": [x for x in sb["lanterns"]["lit"] if x not in sa["lanterns"]["lit"]],
+        "world": world.delta(sa.get("world"), sb.get("world")),
         "restored": b["playtimeMs"] < a["playtimeMs"],
     }
+
+
+def _progress_in(a: dict, b: dict) -> bool:
+    """True when snapshot b still contains everything snapshot a had: event flags never clear, play time and deaths only grow."""
+    return (b["playtimeMs"] >= a["playtimeMs"] and b["deaths"] >= a["deaths"]
+            and all(x in b["bosses"] for x in a["bosses"]) and all(x in b["_s"]["lanterns"]["lit"] for x in a["_s"]["lanterns"]["lit"]))
+
+
+def _branches(rows: list[dict]) -> list[dict]:
+    """Runs of snapshots. A snapshot's parent is the latest earlier one whose progress it still contains; reloading an older save forks the run."""
+    parent = []
+    for i, r in enumerate(rows):
+        parent.append(next((j for j in range(i - 1, -1, -1) if _progress_in(rows[j], r)), None))
+    kids = [parent.count(i) for i in range(len(rows))]
+    run_of, runs = [], []
+    for i, p in enumerate(parent):
+        if p is None or kids[p] != 1:
+            runs.append({"parent": None if p is None else run_of[p], "members": [i]})
+            run_of.append(len(runs) - 1)
+        else:
+            runs[run_of[p]]["members"].append(i)
+            run_of.append(run_of[p])
+    out = []
+    for n, r in enumerate(runs):
+        a, z = rows[r["members"][0]], rows[r["members"][-1]]
+        out.append({"id": n, "parent": r["parent"], "first": a["time"], "last": z["time"], "snapshots": len(r["members"]),
+                    "playFrom": a["playtime"], "playTo": z["playtime"], "levelFrom": a["level"], "levelTo": z["level"],
+                    "bosses": len(z["bosses"]), "lamps": len(z["_s"]["lanterns"]["lit"])})
+    return out
 
 
 def history(paths) -> dict:
@@ -111,7 +142,8 @@ def history(paths) -> dict:
             seen[digest]["copies"] += 1
             continue
         seen[digest] = {"time": stamp(f).isoformat(timespec="seconds"), "path": str(f), "copies": 1, "playtimeMs": s["header"]["playtimeMs"],
-                        "playtime": s["header"]["playtime"], **s["character"], "bosses": s["bosses"]["defeated"], "_s": s}
+                        "playtime": s["header"]["playtime"], **s["character"], "bosses": s["bosses"]["defeated"], "lamps": len(s["lanterns"]["lit"]),
+                        "gates": (s.get("world") or {}).get("gates", {}).get("open", 0), "npcFlags": (s.get("world") or {}).get("npc", {}).get("flagsSet", 0), "_s": s}
         rows.append(seen[digest])
     rows.sort(key=lambda r: (r["time"], r["playtimeMs"]))
     notes, steps = [], []
@@ -128,16 +160,22 @@ def history(paths) -> dict:
         gone = [x for x in a["bosses"] if x not in b["bosses"]]
         if gone:
             notes.append(f"{b['time']}: {', '.join(gone)} no longer defeated (an older save was restored)")
-        steps.append(_step(a, b))
+    steps = [_step(a, b) for a, b in zip(rows, rows[1:])]
+    branches = _branches(rows)
     first_seen: dict[str, str] = {}
     for r in rows:
         for x in r["bosses"]:
             first_seen.setdefault(x, r["time"])
+    lamp_seen: dict[str, str] = {}
+    for r in rows:
+        for x in r["_s"]["lanterns"]["lit"]:
+            lamp_seen.setdefault(x, r["time"])
     latest = rows[-1]["_s"] if rows else None
     for r in rows:
         r.pop("_s")
-    return {"snapshots": rows, "emptySlots": empty, "skipped": skipped, "notes": notes, "changes": steps,
-            "bossTimeline": [{"boss": b, "firstSeenDefeated": t} for b, t in first_seen.items()], "latest": latest}
+    return {"snapshots": rows, "emptySlots": empty, "branches": branches, "skipped": skipped, "notes": notes, "changes": steps,
+            "bossTimeline": [{"boss": b, "firstSeenDefeated": t} for b, t in first_seen.items()],
+            "lampTimeline": [{"lamp": n, "firstSeenLit": t} for n, t in lamp_seen.items()], "latest": latest}
 
 
 def _signed(n: int) -> str:
@@ -176,41 +214,73 @@ def _step_lines(c: dict) -> list[str]:
         out.append("- New blood gems and runes: " + "; ".join(c["gems"]))
     if c["lampsLit"]:
         out.append("- Lamps lit: " + ", ".join(c["lampsLit"]))
+    wd = c["world"]
+    if wd["gates"]:
+        out.append("- Gate flags opened: " + ", ".join(f"{k} +{v}" for k, v in wd["gates"].items()))
+    if wd["npc"]:
+        out.append("- NPC states: " + ", ".join(wd["npc"]))
+    if wd["cutscenes"]:
+        out.append("- Cutscenes seen: " + ", ".join(wd["cutscenes"]))
     return out or ["- No change in the tracked values."]
+
+
+def _key(r: dict) -> tuple:
+    """What counts as movement between two snapshots (play time and echoes swing with every death, so only echoes-neutral values count)."""
+    return (r["level"], r["deaths"], r["insight"], tuple(r["stats"][k] for k in STATS), len(r["bosses"]), r["lamps"], r["gates"], r["npcFlags"])
+
+
+def _mermaid(br: list[dict]) -> list[str]:
+    out = ["```mermaid", "flowchart TD"]
+    for b in br:
+        span = b["playFrom"] if b["snapshots"] == 1 else f"{b['playFrom']} to {b['playTo']}"
+        lv = f"lv{b['levelFrom']}" if b["levelFrom"] == b["levelTo"] else f"lv{b['levelFrom']} to lv{b['levelTo']}"
+        out.append(f'  n{b["id"]}["{span}<br/>{b["snapshots"]} snapshot{"" if b["snapshots"] == 1 else "s"} · {lv}<br/>{b["bosses"]} bosses · {b["lamps"]} lamps"]')
+    out += [f"  n{b['parent']} --> n{b['id']}" for b in br if b["parent"] is not None]
+    return out + ["```"]
 
 
 def render_history(h: dict) -> str:
     rows = h["snapshots"]
-    out = ["# Bloodborne playthrough history", ""]
+    out = ["# Bloodborne: Combined Playthrough Timeline", ""]
     if not rows:
         return "\n".join(out + ["No saves with a character were found.", ""])
     first, last = rows[0], rows[-1]
     s = h["latest"]
     eq = s["equipped"]
-    out += ["## Overview", "",
-            f"**Character:** {last['name']}  ", f"**Snapshots:** {len(rows)} distinct saves ({sum(r['copies'] - 1 for r in rows)} identical copies folded in)  ",
-            f"**First:** {first['time']}  ", f"**Latest:** {last['time']}  ",
-            f"**Level:** {first['level']} to {last['level']}  ", f"**Play time:** {first['playtime']} to {last['playtime']}  ", f"**Deaths:** {first['deaths']} to {last['deaths']}  ",
-            f"**Blood Echoes (latest):** {last['bloodEchoes']:,}  ", f"**Insight (latest):** {last['insight']}  ",
-            f"**Bosses defeated:** {len(last['bosses'])} of {s['bosses']['tracked']}  ",
-            f"**Lamps lit:** {len(s['lanterns']['lit'])} of {s['lanterns']['known']}: " + (", ".join(s["lanterns"]["lit"]) or "none") + "  ",
-            "**Worn now:** " + ", ".join(x or "empty" for x in eq["weapons"] + eq["armor"]), "",
-            "## Timeline", "",
-            "| Time | Level | Play time | Deaths | Echoes | Insight | Vig | End | Str | Skl | Blt | Arc | Bosses |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
-    for r in rows:
-        st = r["stats"]
-        out.append(f"| {r['time']} | {r['level']} | {r['playtime']} | {r['deaths']} | {r['bloodEchoes']:,} | {r['insight']} | " + " | ".join(str(st[k]) for k in STATS) + f" | {len(r['bosses'])} |")
+    out += [f"_Reconstructed from {len(rows)} distinct saves ({sum(r['copies'] - 1 for r in rows)} identical copies folded in), {first['time']} to {last['time']}. "
+            "Every value comes from the save files; lamp and boss rows are event flags, which never clear._", "",
+            f"_Span: {first['playtime']} (lv{first['level']}) to {last['playtime']} (lv{last['level']}). Final: {len(last['bosses'])} of {s['bosses']['tracked']} bosses, "
+            f"{len(s['lanterns']['lit'])} of {s['lanterns']['known']} lamps._", "", "---", "",
+            f"# Part 1: Current State (newest save: {last['playtime']}, lv{last['level']})", ""]
+    full = render(s).split("\n")
+    out += [("#" + ln if ln.startswith("#") else ln) for ln in full[2:]]
+    out += ["", "# Part 2: Timeline", "", "## Branches", "",
+            "_Saves sorted by play time look like one line, but reloading an older save and playing on forks the run. A snapshot's parent is the latest earlier one "
+            "whose progress it still contains (play time, deaths, bosses and lamps never go down)._", ""]
+    forks = sum(1 for b in h["branches"] if b["parent"] is not None)
+    out += [f"_{forks} fork{'' if forks == 1 else 's'}._" if forks else "_No forks: one straight line._", ""] + _mermaid(h["branches"])
+    out += ["", "## Snapshots", "", "_Runs of consecutive snapshots where nothing tracked moved are collapsed to one row (echoes swing with every death, so they do not count as movement)._", "",
+            "| Play time | Time | Lv | Deaths | Echoes | Insight | Vig | End | Str | Skl | Blt | Arc | Bosses | Lamps | Gates | NPC flags |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    i = 0
+    while i < len(rows):
+        j = i
+        while j + 1 < len(rows) and _key(rows[j + 1]) == _key(rows[i]):
+            j += 1
+        r, st = rows[j], rows[j]["stats"]
+        when = f"{rows[i]['playtime']} - {r['playtime']} ({j - i + 1} snapshots, no change)" if j > i else r["playtime"]
+        out.append(f"| {when} | {r['time']} | {r['level']} | {r['deaths']} | {r['bloodEchoes']:,} | {r['insight']} | " + " | ".join(str(st[k]) for k in STATS) + f" | {len(r['bosses'])} | {r['lamps']} | {r['gates']} | {r['npcFlags']} |")
+        i = j + 1
     out += ["", "## Checks", ""]
     out += [f"- {n}" for n in h["notes"]] or ["- Stats and play time only grow across the snapshots: a straight line."]
-    out += ["", "## Boss timeline", ""]
+    out += ["", "## Bosses: first appearance", ""]
     out += [f"- {b['boss']}: first seen defeated in the snapshot of {b['firstSeenDefeated']}" for b in h["bossTimeline"]] or ["No boss defeated in any snapshot."]
+    out += ["", "## Lamps: first appearance", ""]
+    out += [f"- {l['lamp']}: first seen lit in the snapshot of {l['firstSeenLit']}" for l in h["lampTimeline"]] or ["No lamp lit in any snapshot."]
     if h["changes"]:
         out += ["", "## Between snapshots", ""]
         for c in h["changes"]:
             out += [f"### {c['time']} ({'+' if c['playMs'] >= 0 else '-'}{hms(abs(c['playMs']))} played since the previous snapshot)", ""] + _step_lines(c) + [""]
-    full = render(s).split("\n")
-    out += ["## Latest save in full", "", *[("#" + ln if ln.startswith("#") else ln) for ln in full[2:]]]
-    out += [f"**Empty slots passed over:** {h['emptySlots']}  "]
+    out += [f"- **Empty slots passed over:** {h['emptySlots']}"]
     if h["skipped"]:
         out += ["", f"## Unreadable ({len(h['skipped'])})", ""] + [f"- {Path(p).parent.parent.name}/{Path(p).name}: {why}" for p, why in h["skipped"]]
     return "\n".join(out) + "\n"
