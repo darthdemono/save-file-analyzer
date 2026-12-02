@@ -1,5 +1,7 @@
 # Third-party notices
 
+This file covers the FromSoftware reader (`games/fromsoftware`). The Bloodborne sources and licences are in `games/bloodborne/notes/sources.md`. The Satisfactory and Witcher format notes cite no third-party projects; the only third-party file they ship is `vendor/mermaid.min.js`, listed at the end of this file.
+
 This project is [Apache 2.0 licensed](LICENSE). Nothing here is a fork of anything, and no
 third-party source code is bundled or vendored. What this file records is where the
 *facts* came from — the encryption keys, the field offsets, the flag IDs, the item
