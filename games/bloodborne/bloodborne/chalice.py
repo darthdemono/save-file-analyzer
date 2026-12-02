@@ -4,7 +4,7 @@ The store keeps one block group per map in its table, and the six chalice instan
 belong to the dungeon loaded in that slot, and the game rebuilds them when another chalice is used. The engine's own tables do not name
 chalice flags ("out of scope"), so this counts flags set per type instead of naming steps. Type 9 groups are left out because they hold
 state that switches back off (checked against two real snapshots)."""
-from . import flags
+from . import flags, lanterns
 from .layout import Layout
 
 FIRST_INDEX = len(flags.MAPS)
@@ -12,7 +12,16 @@ SLOTS = 6
 TYPES = (1, 5, 6, 7)
 
 
-def read(data: bytes, lay: Layout) -> dict:
+def _layers(data: bytes, lay: Layout, slot: int, lamps: list[dict]) -> list[str]:
+    """Names of the dungeon's own lamps (Chamber of the Seal, Layer One ... Layer Four: Heart) lit in one slot.
+    Their template flags are 7290020n (map 29); the loaded instance keeps the same zone and bit in its own type 7 block."""
+    key = 50 + 23 * flags.MAP_TYPES.index(7) + FIRST_INDEX + slot
+    at = lay.aob + flags.POOL_AFTER_AOB + key * flags.BLOCK
+    return [x["name"] for x in lamps if x["flag"] // 1000 == 72900 and data[at + (x["flag"] % 1000 >> 3)] & (0x80 >> (x["flag"] % 1000 & 7))]
+
+
+def read(data: bytes, lay: Layout, lamps: list[dict] | None = None) -> dict:
+    lamps = lanterns.table() if lamps is None else lamps
     slots = []
     for i in range(SLOTS):
         counts = {}
@@ -25,7 +34,7 @@ def read(data: bytes, lay: Layout) -> dict:
             counts[f"type{t}"] = n
         total = sum(counts.values())
         if total:
-            slots.append({"area": 41 + i, "flagsSet": total, "byType": counts})
+            slots.append({"area": 41 + i, "flagsSet": total, "byType": counts, "layers": _layers(data, lay, i, lamps)})
     return {"slots": slots, "flagsSet": sum(s["flagsSet"] for s in slots)}
 
 

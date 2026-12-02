@@ -4,7 +4,13 @@ import { POOL_AFTER_AOB, BLOCK, MAPS, MAP_TYPES } from './flags.js'
 const TYPES = [1, 5, 6, 7]
 const bits = (n) => { let c = 0; for (; n; n &= n - 1) c++; return c }
 
-export function readChalice(d, lay) {
+// Dungeon lamps (flag 7290020n, map 29) live in the instance's own type 7 block at the same zone and bit.
+const layers = (d, lay, slot, lamps) => {
+  const at = lay.aob + POOL_AFTER_AOB + (50 + 23 * MAP_TYPES.indexOf(7) + MAPS.length + slot) * BLOCK
+  return lamps.filter((x) => Math.floor(x.flag / 1000) === 72900 && d[at + ((x.flag % 1000) >> 3)] & (0x80 >> ((x.flag % 1000) & 7))).map((x) => x.name)
+}
+
+export function readChalice(d, lay, lamps = []) {
   const slots = []
   for (let i = 0; i < 6; i++) {
     const byType = {}
@@ -19,7 +25,7 @@ export function readChalice(d, lay) {
       byType['type' + t] = n
       total += n
     }
-    if (total) slots.push({ area: 41 + i, flagsSet: total, byType })
+    if (total) slots.push({ area: 41 + i, flagsSet: total, byType, layers: layers(d, lay, i, lamps) })
   }
   return { slots, flagsSet: slots.reduce((a, s) => a + s.flagsSet, 0) }
 }
@@ -37,6 +43,7 @@ export function chaliceLines(s) {
   for (const sl of c.slots) {
     const t = sl.byType
     out.push(`- **Slot m${sl.area}:** ${sl.flagsSet} flags (events ${t.type1}, item pickups ${t.type5}, type 6 ${t.type6}, type 7 ${t.type7})`)
+    out.push(`- **Dungeon lamps lit (slot m${sl.area}):** ` + (sl.layers.length ? sl.layers.join(', ') : 'none'))
   }
   if (!c.slots.length) out.push('No chalice dungeon entered yet: no chalice flag is set.')
   out.push('- **Chalices held:** ' + (held.length ? held.join(', ') : 'none'))

@@ -192,6 +192,18 @@ class Chalice(unittest.TestCase):
         self.assertEqual((r["flagsSet"], r["slots"][0]["area"], r["slots"][0]["byType"]["type1"]), (3, 41, 3))
         self.assertEqual(chalice.delta(chalice.read(make_save(), layout.find(make_save())), r), 3)
 
+    def test_dungeon_lamps_are_named_from_the_slot_type7_block(self):
+        from bloodborne import chalice, flags, layout
+        d = bytearray(make_save())
+        lay = layout.find(bytes(d))
+        key = 50 + 23 * flags.MAP_TYPES.index(7) + len(flags.MAPS)
+        at = lay.aob + flags.POOL_AFTER_AOB + key * flags.BLOCK
+        for bit in (200, 201, 202):
+            d[at + (bit >> 3)] |= 0x80 >> (bit & 7)
+        lamps = [{"flag": 72900200 + i, "name": n} for i, n in enumerate(("Chamber of the Seal", "Layer One", "Layer One: Heart", "Layer Two"))]
+        r = chalice.read(bytes(d), lay, lamps)
+        self.assertEqual(r["slots"][0]["layers"], ["Chamber of the Seal", "Layer One", "Layer One: Heart"])
+
     def test_only_the_slot_a_chalice_was_loaded_into_counts_on_real_saves(self):
         from bloodborne import chalice, layout
         if not SNAPSHOTS.exists():

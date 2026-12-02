@@ -74,6 +74,7 @@ def _chalice(s: dict) -> list[str]:
     for sl in c["slots"]:
         t = sl["byType"]
         out.append(f"- **Slot m{sl['area']}:** {sl['flagsSet']} flags (events {t['type1']}, item pickups {t['type5']}, type 6 {t['type6']}, type 7 {t['type7']})")
+        out.append(f"- **Dungeon lamps lit (slot m{sl['area']}):** " + (", ".join(sl["layers"]) if sl["layers"] else "none"))
     if not c["slots"]:
         out.append("No chalice dungeon entered yet: no chalice flag is set.")
     out.append("- **Chalices held:** " + (", ".join(held) if held else "none"))
