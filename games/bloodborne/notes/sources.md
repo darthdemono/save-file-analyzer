@@ -14,11 +14,16 @@ Every source found for Bloodborne save and game data, what this project took fro
 | WerWolv/ImHex-Patterns `bloodborne_save.hexpat` | save structure | cross-check of the anchor chain | GPL-2.0, no code copied |
 | Souls Modding Wiki, Bloodborne reference | param list and meanings, EMEVD notes | which tables hold chalice dungeons (`DungeonFeatureParam`, `DungeonSubFeatLotParam`, `HolygrailExParam`) | wiki, referenced only |
 
+## Imported afterwards (02-12-2026)
+
+- **Bloodborne Fandom wiki (CC BY-SA 3.0):** `tools/gen_wiki_chalices.py` reads the Chalice Dungeons category through the wiki API and writes `db_bb/chalice_dungeons.json`: 10 fixed dungeons, which chalices open them, the boss of each layer and each layer's loot. The report shows the dungeons for the chalices you hold. Attribution and page URLs are in the file. Root chalice layouts are random, so only the fixed dungeons are listed.
+- **Weapons:** `tools/gen_weapons.py` writes `db_bb/weapons.json` from `EquipParamWeapon`: base physical attack at each upgrade level, Strength and Skill requirements. The report lists weapons carried with attack now, at +10, and whether your stats meet the requirements. Attribute scaling is not shown.
+
 ## Seen, not imported (and why)
 
 | Source | Why not |
 |---|---|
-| Bloodborne Fandom wiki (CC BY-SA 3.0) | prose and tables for items, enemies, chalice layouts; usable with attribution, but the param tables already hold the numbers and names, so nothing is lost; chalice boss lists per layer are the one gap |
+| Bloodborne Fandom wiki, prose pages (items, enemies, lore) | the param tables already hold the numbers and names; only the chalice dungeon pages were imported (above) |
 | Fextralife Bloodborne wiki | restrictive terms; read for checking only |
 | bloodborne-wiki.com chalice glyph lists, mgsdevwiki.com chalice pages | user-shared dungeon glyphs and ritual costs (for example Lower Loran, config 6520, 11,500 echoes); the ritual costs are already in `RitualRequiredMatParam` and `HolygrailExParam`; specific glyph layouts are player data, not game data |
 | Trit0N10/bloodborne-save-editor-gems, JamesCicada/bb-tools, bloodborne-native/bloodborne-launcher | save editors and ID lists; the item ids are already named from the game's own text |
