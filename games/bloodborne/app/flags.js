@@ -1,7 +1,7 @@
 // Port of bloodborne/flags.py: the event flag store. See that file for where the rules come from.
-const POOL_AFTER_AOB = 377, BLOCK = 125, POOL_BLOCKS = 1200
-const GLOBAL_TYPES = [0, 1, 5, 6, 7], MAP_TYPES = [1, 5, 6, 7, 9]
-const MAPS = [[21, 0], [21, 1], [22, 0], [23, 0], [24, 0], [24, 1], [24, 2], [25, 0], [26, 0], [27, 0], [28, 0], [29, 0], [32, 0], [33, 0], [34, 0], [35, 0], [36, 0]]
+export const POOL_AFTER_AOB = 377, BLOCK = 125, POOL_BLOCKS = 1200
+export const GLOBAL_TYPES = [0, 1, 5, 6, 7], MAP_TYPES = [1, 5, 6, 7, 9]
+export const MAPS = [[21, 0], [21, 1], [22, 0], [23, 0], [24, 0], [24, 1], [24, 2], [25, 0], [26, 0], [27, 0], [28, 0], [29, 0], [32, 0], [33, 0], [34, 0], [35, 0], [36, 0]]
 
 export function locate(flag) {
   const t = Math.floor(flag / 10000000), area = Math.floor(flag / 100000) % 100, block = Math.floor(flag / 10000) % 10, zone = Math.floor(flag / 1000) % 10, bit = flag % 1000

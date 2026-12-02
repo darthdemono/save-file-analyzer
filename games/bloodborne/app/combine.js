@@ -2,6 +2,7 @@
 import { summarize, BloodborneError } from './reader.js'
 import { render } from './render.js'
 import { worldDelta } from './world.js'
+import { chaliceDelta } from './chalice.js'
 
 const STATS = ['vigor', 'endurance', 'strength', 'skill', 'bloodtinge', 'arcane']
 const SNAP = /BB_(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})/
@@ -54,6 +55,7 @@ function step(a, b) {
     gems: gained(sb.gems.map(gemText), sa.gems.map(gemText)),
     lampsLit: sb.lanterns.lit.filter((x) => !sa.lanterns.lit.includes(x)),
     world: worldDelta(sa.world, sb.world),
+    chalice: chaliceDelta(sa.chalice, sb.chalice),
     restored: b.playtimeMs < a.playtimeMs,
   }
 }
@@ -90,7 +92,7 @@ export async function history(files, db, sha1) {
     if (s.empty) { empty++; continue }
     const digest = await sha1(f.bytes)
     if (seen.has(digest)) { seen.get(digest).copies++; continue }
-    const row = { time: f.t, path: f.path, copies: 1, playtimeMs: s.header.playtimeMs, playtime: s.header.playtime, ...s.character, bosses: s.bosses.defeated, lamps: s.lanterns.lit.length, gates: s.world ? s.world.gates.open : 0, npcFlags: s.world ? s.world.npc.flagsSet : 0, _s: s }
+    const row = { time: f.t, path: f.path, copies: 1, playtimeMs: s.header.playtimeMs, playtime: s.header.playtime, ...s.character, bosses: s.bosses.defeated, lamps: s.lanterns.lit.length, gates: s.world ? s.world.gates.open : 0, npcFlags: s.world ? s.world.npc.flagsSet : 0, chalice: s.chalice ? s.chalice.flagsSet : 0, _s: s }
     seen.set(digest, row)
     rows.push(row)
   }
@@ -111,10 +113,12 @@ export async function history(files, db, sha1) {
   for (const r of rows) for (const x of r.bosses) if (!firstSeen.has(x)) firstSeen.set(x, r.time)
   const lampSeen = new Map()
   for (const r of rows) for (const x of r._s.lanterns.lit) if (!lampSeen.has(x)) lampSeen.set(x, r.time)
+  const chaliceSeen = []
+  for (let i = 1; i < rows.length; i++) if (rows[i].chalice > rows[i - 1].chalice) chaliceSeen.push({ time: rows[i].time, flagsSet: rows[i].chalice, added: rows[i].chalice - rows[i - 1].chalice })
   const latest = rows.length ? rows[rows.length - 1]._s : null
   for (const r of rows) delete r._s
   return { snapshots: rows, emptySlots: empty, branches, skipped, notes, changes: steps, bossTimeline: [...firstSeen].map(([boss, t]) => ({ boss, firstSeenDefeated: t })),
-    lampTimeline: [...lampSeen].map(([lamp, t]) => ({ lamp, firstSeenLit: t })), latest }
+    lampTimeline: [...lampSeen].map(([lamp, t]) => ({ lamp, firstSeenLit: t })), chaliceTimeline: chaliceSeen, latest }
 }
 
 function stepLines(c) {
@@ -137,10 +141,11 @@ function stepLines(c) {
   if (Object.keys(wd.gates).length) out.push('- Gate flags opened: ' + Object.entries(wd.gates).map(([k, v]) => k + ' +' + v).join(', '))
   if (wd.npc.length) out.push('- NPC states: ' + wd.npc.join(', '))
   if (wd.cutscenes.length) out.push('- Cutscenes seen: ' + wd.cutscenes.join(', '))
+  if (c.chalice) out.push(`- Chalice dungeon flags ${signed(c.chalice)}`)
   return out.length ? out : ['- No change in the tracked values.']
 }
 
-const moveKey = (r) => JSON.stringify([r.level, r.deaths, r.insight, STATS.map((k) => r.stats[k]), r.bosses.length, r.lamps, r.gates, r.npcFlags])
+const moveKey = (r) => JSON.stringify([r.level, r.deaths, r.insight, STATS.map((k) => r.stats[k]), r.bosses.length, r.lamps, r.gates, r.npcFlags, r.chalice])
 
 function mermaid(br) {
   const out = ['```mermaid', 'flowchart TD']
@@ -186,6 +191,9 @@ export function renderHistory(h) {
   out.push('', '## Lamps: first appearance', '')
   if (h.lampTimeline.length) out.push(...h.lampTimeline.map((l) => `- ${l.lamp}: first seen lit in the snapshot of ${l.firstSeenLit}`))
   else out.push('No lamp lit in any snapshot.')
+  out.push('', '## Chalice dungeons: flags set per snapshot', '')
+  if (h.chaliceTimeline.length) out.push(...h.chaliceTimeline.map((c) => `- ${c.time}: ${c.flagsSet} chalice flags set (${signed(c.added)})`))
+  else out.push('No chalice dungeon flag set in any snapshot.')
   if (h.changes.length) {
     out.push('', '## Between snapshots', '')
     for (const c of h.changes) out.push(`### ${c.time} (${c.playMs >= 0 ? '+' : '-'}${hms(Math.abs(c.playMs))} played since the previous snapshot)`, '', ...stepLines(c), '')
