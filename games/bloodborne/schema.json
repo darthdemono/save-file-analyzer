@@ -17,6 +17,7 @@
     "keyItems",
     "lanterns",
     "world",
+    "chalice",
     "bosses",
     "integrity"
    ],
@@ -362,6 +363,21 @@
          "type": "integer"
         }
        }
+      }
+     }
+    },
+    "chalice": {
+     "type": "object",
+     "required": [
+      "slots",
+      "flagsSet"
+     ],
+     "properties": {
+      "slots": {
+       "type": "string"
+      },
+      "flagsSet": {
+       "type": "integer"
       }
      }
     },

@@ -178,6 +178,33 @@ class Flags(unittest.TestCase):
             self.assertIn("1 flag bits changed", r.stdout)
 
 
+class Chalice(unittest.TestCase):
+    def test_chalice_slot_flags_are_counted_and_a_blank_save_has_none(self):
+        from bloodborne import chalice, flags, layout
+        d = bytearray(make_save())
+        lay = layout.find(bytes(d))
+        self.assertEqual(chalice.read(bytes(d), lay), {"slots": [], "flagsSet": 0})
+        key = 1 * 115 + 50 + 23 * flags.MAP_TYPES.index(1) + len(flags.MAPS)
+        at = lay.aob + flags.POOL_AFTER_AOB + key * flags.BLOCK
+        d[at] |= 0x80
+        d[at + 3] |= 0x05
+        r = chalice.read(bytes(d), lay)
+        self.assertEqual((r["flagsSet"], r["slots"][0]["area"], r["slots"][0]["byType"]["type1"]), (3, 41, 3))
+        self.assertEqual(chalice.delta(chalice.read(make_save(), layout.find(make_save())), r), 3)
+
+    def test_only_the_slot_a_chalice_was_loaded_into_counts_on_real_saves(self):
+        from bloodborne import chalice, layout
+        if not SNAPSHOTS.exists():
+            self.skipTest("the real snapshots are not here")
+        files = sorted(SNAPSHOTS.glob("BB_*/SPRJ0005/userdata0000"))
+        if not files:
+            self.skipTest("no snapshots")
+        first = next((f.read_bytes() for f in files if layout.find(f.read_bytes())), None)
+        if first is None:
+            self.skipTest("no snapshot holds a character")
+        self.assertEqual(chalice.read(first, layout.find(first))["flagsSet"], 0)
+
+
 class World(unittest.TestCase):
     def test_gate_npc_and_cutscene_flags_are_read_by_id(self):
         from bloodborne import flags, layout, world
