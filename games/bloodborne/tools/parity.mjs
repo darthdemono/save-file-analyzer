@@ -13,7 +13,7 @@ import { history, renderHistory, isSlotFile } from '../app/combine.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (f) => (existsSync(join(root, 'db_bb', f)) ? JSON.parse(readFileSync(join(root, 'db_bb', f), 'utf8')) : undefined)
-const db = { names: read('names.json'), gemEffects: read('gem_effects.json'), lamps: read('lamps.json'), world: read('world.json'), pickups: read('pickups.json') }
+const db = { names: read('names.json'), gemEffects: read('gem_effects.json'), lamps: read('lamps.json'), world: read('world.json'), pickups: read('pickups.json'), chaliceDungeons: read('chalice_dungeons.json'), weapons: read('weapons.json') }
 const py = (...args) => execFileSync('python3', ['bb_to_md.py', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
 const walk = (p) => (statSync(p).isDirectory() ? readdirSync(p).flatMap((n) => walk(join(p, n))) : isSlotFile(p) ? [p] : [])
 const files = process.argv.slice(2).flatMap(walk)
@@ -34,14 +34,14 @@ for (const f of files) {
   if (JSON.stringify(pyS) !== JSON.stringify(jsS)) fail(`${f}: summary differs`)
   const tmpMd = join(root, '.parity.md')
   py(f, '-o', tmpMd)
-  if (readFileSync(tmpMd, 'utf8') !== render(jsS) + '\n' && readFileSync(tmpMd, 'utf8') !== render(jsS)) fail(`${f}: markdown differs`)
+  if (readFileSync(tmpMd, 'utf8') !== render(jsS, db) + '\n' && readFileSync(tmpMd, 'utf8') !== render(jsS, db)) fail(`${f}: markdown differs`)
   const pv = py('--validate', f).split('\n').filter((l) => l.startsWith(f)).map((l) => l.slice(f.length + 2))
   if (JSON.stringify(pv) !== JSON.stringify(validate(jsS))) fail(`${f}: validate differs`)
 }
 const tmpH = join(root, '.parity-history.md')
 py(...files, '--combined', '-o', tmpH)
 const h = await history(files.map((f) => ({ path: f, bytes: new Uint8Array(readFileSync(f)), mtimeMs: statSync(f).mtimeMs })), db, sha1)
-const jsH = renderHistory(h)
+const jsH = renderHistory(h, db)
 if (readFileSync(tmpH, 'utf8') !== jsH) {
   fail('history differs')
   const a = readFileSync(tmpH, 'utf8').split('\n'), b = jsH.split('\n')
