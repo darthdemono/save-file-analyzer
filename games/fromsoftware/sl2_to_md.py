@@ -44,7 +44,7 @@
 #       from jtesta/souls_givifier; DS2 key from mi5hmash/SL2Bonfire.
 #
 # @author Jubair Hasan (Joy) / DarthDemono
-# @see https://github.com/darthdemono/sl2-analyzer
+# @see https://github.com/darthdemono/save-file-analyzer
 #
 # Re-exported for anything that imports this module by name (the parity harnesses and
 # the scratch tools do). The star imports are deliberate: this file's whole job is to

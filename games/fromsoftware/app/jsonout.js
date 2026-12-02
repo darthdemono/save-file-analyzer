@@ -9,7 +9,7 @@
 import { REPO_URL } from "./markdown.js";
 
 /** Where the schema is published. Static file at the site root. */
-export const SCHEMA_URL = "https://sl2-analyzer.darthdemono.com/schema.json";
+export const SCHEMA_URL = "https://savefileanalyzer.darthdemono.com/apps/fromsoftware/schema.json";
 
 /** Semver for the document format. MINOR adds an optional field, MAJOR breaks a reader. */
 export const SCHEMA_VERSION = "1.3.0";
@@ -101,7 +101,7 @@ export function buildJson(result, filename, meta = null) {
     $schema: SCHEMA_URL,
     schema_version: SCHEMA_VERSION,
     generated: stampUtc(),
-    tool: { name: "sl2-analyzer", url: REPO_URL },
+    tool: { name: "save-file-analyzer", url: REPO_URL },
     source,
   };
   if (meta && Object.keys(meta).length) doc.environment = { ...meta };

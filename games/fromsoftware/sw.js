@@ -6,7 +6,7 @@
 // own tables, so everything it asks for is cacheable.
 
 const VERSION = "v39";
-const CACHE = `sl2-analyzer-${VERSION}`;
+const CACHE = `save-file-analyzer-${VERSION}`;
 
 // The app shell. Item tables are not listed: there are ~50 of them across five game
 // families and a visitor needs one family's worth, so they are cached as they are

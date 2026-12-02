@@ -27,7 +27,7 @@ import {
   catTitle,
 } from "./tables.js";
 
-export const REPO_URL = "https://github.com/darthdemono/sl2-analyzer";
+export const REPO_URL = "https://github.com/darthdemono/save-file-analyzer";
 // DS1 reads each bonfire's own record (so it knows the kindle level and can list a
 // discovered-but-unlit one); DS3 only has per-area flag bits. See sl2_to_md.py.
 const DS1_BONFIRE_NOTE = "each bonfire's own record, with how far it is kindled — a floor";

@@ -49,7 +49,7 @@ from .sdt import (
 from .totals import attach_progress_totals
 
 ## @brief Public source repository, printed in every generated file.
-REPO_URL = "https://github.com/darthdemono/sl2-analyzer"
+REPO_URL = "https://github.com/darthdemono/save-file-analyzer"
 
 
 ## @brief Per-game config: title, tier, db, decrypt/parse, slot range, and a

@@ -439,7 +439,7 @@ def combined_footer(snaps, runs, meta):
         "left out rather than guessed, and every progress section is a FLOOR: it "
         "reports what the saves prove, never what they merely suggest.",
         "",
-        f"_Generated {datetime.now():%Y-%m-%d %H:%M} by sl2-analyzer._",
+        f"_Generated {datetime.now():%Y-%m-%d %H:%M} by Save File Analyzer._",
         "",
         "</details>",
         "",

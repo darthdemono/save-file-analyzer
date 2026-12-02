@@ -367,7 +367,7 @@ def edit_save(args):
         sys.exit(str(exc))
     folder = os.path.dirname(output) or os.curdir
     os.makedirs(folder, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=".sl2-analyzer-", suffix=".tmp", dir=folder)
+    fd, temporary = tempfile.mkstemp(prefix=".save-file-analyzer-", suffix=".tmp", dir=folder)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
@@ -417,7 +417,7 @@ def write_archive_manifest(
                 row[key] = ch[key]
         slots.append(row)
     manifest = {
-        "format": "sl2-analyzer archive manifest",
+        "format": "save-file-analyzer archive manifest",
         "version": 1,
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "archive": {
@@ -437,7 +437,7 @@ def write_archive_manifest(
         }
     folder = os.path.dirname(path) or os.curdir
     os.makedirs(folder, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=".sl2-analyzer-", suffix=".tmp", dir=folder)
+    fd, temporary = tempfile.mkstemp(prefix=".save-file-analyzer-", suffix=".tmp", dir=folder)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(manifest, f, ensure_ascii=False, indent=2)

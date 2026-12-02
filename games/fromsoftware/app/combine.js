@@ -405,7 +405,7 @@ function combinedFooter(snaps, runs, meta, now) {
       "rather than guessed, and every progress section is a FLOOR: it reports what the " +
       "saves prove, never what they merely suggest.",
     "",
-    `_Generated ${stamp(Math.trunc(now.getTime() / 1000))} by sl2-analyzer._`,
+    `_Generated ${stamp(Math.trunc(now.getTime() / 1000))} by Save File Analyzer._`,
     "",
     "</details>",
     "",

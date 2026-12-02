@@ -24,7 +24,7 @@ from .convert import REPO_URL
 
 ## @brief Where the schema is published. Static file at the site root, so a consumer
 #  can resolve it without cloning anything.
-SCHEMA_URL = "https://sl2-analyzer.darthdemono.com/schema.json"
+SCHEMA_URL = "https://savefileanalyzer.darthdemono.com/apps/fromsoftware/schema.json"
 
 ## @brief Schema version, semver. MINOR for a new optional field, MAJOR for anything
 #  that would break a reader which trusted the previous shape.
@@ -172,7 +172,7 @@ def build_json(save, filename, meta=None, validate=False, data=None):
             ("$schema", SCHEMA_URL),
             ("schema_version", SCHEMA_VERSION),
             ("generated", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
-            ("tool", OrderedDict([("name", "sl2-analyzer"), ("url", REPO_URL)])),
+            ("tool", OrderedDict([("name", "save-file-analyzer"), ("url", REPO_URL)])),
             ("source", source),
         ]
     )
