@@ -1,4 +1,4 @@
-# satisfactory-analyzer
+# Satisfactory analyzer
 
 **Read a Satisfactory `.sav` and get back a plain report of the factory: where you are in the tech tree, every building and what it is making, and what is in every box. Browser or command line.**
 

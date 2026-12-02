@@ -1,4 +1,4 @@
-# witcher-analyzer
+# Witcher analyzer
 
 **Read a Witcher 1 save and get back a plain report of the run: Geralt's level and gold, what he carries, every quest and where it stands, and what he has learned to brew. Browser or command line.**
 

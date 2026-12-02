@@ -1,4 +1,4 @@
-# sl2-analyzer
+# FromSoftware save analyzer (sl2)
 
 **Read a FromSoftware `.sl2` save and get back a plain report of the run: who the character is, what they are carrying, how far they actually got, and which Steam account the file belongs to. Eight games, browser or command line.**
 
@@ -6,7 +6,7 @@ A save file knows everything about your playthrough and tells you none of it. It
 
 What comes out is your name, level, every attribute, souls or runes held, play time, deaths, the full inventory with reinforcement and infusion written into the item names, which bonfires are lit and which you walked past, which bosses are dead, which covenants you found, which NPC handed you what, and which of the game's one-off world items you have picked up. All eight `.sl2` variants FromSoftware has shipped are supported: Dark Souls Prepare to Die Edition and Remastered, Dark Souls II in both releases, Dark Souls III, Elden Ring, Sekiro, and Elden Ring Nightreign. You never tell it which game it is looking at. It works that out from the bytes. Nightreign is the newest and the shallowest — its container is fully open and self-checking, but only the character list is claimed, for the reason the table below gives.
 
-Two front ends run off one reading engine. Drop the file on [the web page](https://sl2-analyzer.darthdemono.com/) and each character is drawn as a replica of that game's own Level-Up screen. Or point the Python CLI at the file and get one Markdown document you can read, paste into a chat, or keep as a record, or JSON against a published schema if a program is doing the reading.
+Two front ends run off one reading engine. Drop the file on [the web page](https://savefileanalyzer.darthdemono.com/apps/fromsoftware/) and each character is drawn as a replica of that game's own Level-Up screen. Or point the Python CLI at the file and get one Markdown document you can read, paste into a chat, or keep as a record, or JSON against a published schema if a program is doing the reading.
 
 One rule decides every judgement call in the code: a wrong number is worse than a missing one. A field the tool cannot verify is left out, and the file says it was left out. Progress is a floor and never a ceiling. Everything listed is real. There may be more you have already done that the save can no longer prove.
 
@@ -14,7 +14,7 @@ The browser and normal CLI reports only read. The CLI also has two explicit arch
 
 There is a third way to use this repo and it has nothing to do with saves. The `db_*/` folders are a curated Souls data set: item ID tables for five game families, bonfire tables, boss-defeat flag tables, NPC questline flags, covenant flags, boss-soul-to-boss maps. Plain JSON, no dependency on the parser. If you are building a randomizer, a wiki scraper, a speedrun tool, a mod, or a Cheat Engine table and you only need "ID 7010900 is a Deep Battle Axe", take the folder and ignore the rest. It is MIT, same as the code. See [The data](#the-data-a-curated-souls-json-set).
 
-The code lives at **https://github.com/darthdemono/sl2-analyzer**. Every Markdown file it writes carries the repo link and a one-line note on how that game was read, so a summary you pasted somewhere months ago still points back at the tool that made it.
+The code lives at **https://github.com/darthdemono/save-file-analyzer**. Every Markdown file it writes carries the repo link and a one-line note on how that game was read, so a summary you pasted somewhere months ago still points back at the tool that made it.
 
 <p align="center">
   <img src="graphics/shots/card-ds2.webp" width="900"
@@ -27,7 +27,7 @@ The code lives at **https://github.com/darthdemono/sl2-analyzer**. Every Markdow
 
 ## Quick start
 
-**Use the web page.** Go to [sl2-analyzer.darthdemono.com](https://sl2-analyzer.darthdemono.com/), drag your `.sl2` onto it, done. If you would rather run it yourself, clone the repo and serve the folder:
+**Use the web page.** Go to [savefileanalyzer.darthdemono.com/apps/fromsoftware/](https://savefileanalyzer.darthdemono.com/apps/fromsoftware/), drag your `.sl2` onto it, done. If you would rather run it yourself, clone the repo and serve the folder:
 
 ```bash
 python3 -m http.server 8000        # then open http://localhost:8000/
@@ -36,8 +36,8 @@ python3 -m http.server 8000        # then open http://localhost:8000/
 **Use the command line.** You need Python 3 and one library:
 
 ```bash
-git clone https://github.com/darthdemono/sl2-analyzer
-cd sl2-analyzer
+git clone https://github.com/darthdemono/save-file-analyzer
+cd save-file-analyzer/games/fromsoftware
 pip install -r requirements.txt
 python3 sl2_to_md.py "/path/to/DS30000.sl2" -o playthrough.md
 ```
@@ -350,7 +350,7 @@ _No evidence yet: Abyss Watchers · Aldrich, Devourer of Gods · Ancient Wyvern 
 - **Support tier:** full
 - **Character slots read:** 1
 
-> Automated dump of the save. Code Repo: https://github.com/darthdemono/sl2-analyzer .
+> Automated dump of the save. Code Repo: https://github.com/darthdemono/save-file-analyzer .
 > How it works for Dark Souls III: the save is locked with AES-128 encryption, key
 > shipped in the game, so the tool unlocks it first. The stats do not sit at a fixed
 > position, and that position moves between game patches, so instead of trusting a
@@ -611,7 +611,7 @@ Give `-o` a `.json` extension and you get the same data as a machine-readable do
 python3 sl2_to_md.py "/path/to/DS30000.sl2" -o run.json
 ```
 
-The document is described by [`schema.json`](schema.json), published at <https://sl2-analyzer.darthdemono.com/schema.json> and referenced from every export's `$schema` key, so a validator picks it up with no configuration. Both formats come out of the same read, so they cannot disagree.
+The document is described by [`schema.json`](schema.json), published at <https://savefileanalyzer.darthdemono.com/apps/fromsoftware/schema.json> and referenced from every export's `$schema` key, so a validator picks it up with no configuration. Both formats come out of the same read, so they cannot disagree.
 
 The one rule worth knowing before you consume it: **absence is meaningful.** A field appears only when it was actually read from the save. Dark Souls III stores no death counter, so a DS3 character has no `deaths` key at all, not `0` and not `null`. That way you can always tell "this game does not record it" from "it really is zero". The same goes for progress: every section is a floor, reporting what the save proves rather than what it rules out.
 

@@ -1,9 +1,9 @@
-# Contributing
+# Contributing to Save File Analyzer
 
 **The most useful thing you can send is a save file.** Not a patch, not a feature request
 — a `.sl2`, and a note saying what the tool got wrong about it.
 
-There is a reason for that. This project has no test suite. Every offset in it was found
+There is a reason for that. Every offset in it was found
 one of two ways: read out of somebody's published editor, or measured off a pair of real
 saves with exactly one thing changed between them. Both need saves. The eight games are
 mapped to wildly different depths — Dark Souls III has an 81-save ladder behind it and

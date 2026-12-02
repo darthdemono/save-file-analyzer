@@ -1,4 +1,4 @@
-# bloodborne-analyzer
+# Bloodborne analyzer
 
 Reads a decrypted Bloodborne character file and writes the character, its inventory, storage, key items and boss flags as Markdown or JSON. Point it at a folder of snapshots and it writes the playthrough as a history instead.
 
