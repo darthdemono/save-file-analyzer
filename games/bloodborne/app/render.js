@@ -3,6 +3,7 @@ import { itemLabel } from './reader.js'
 import { worldLines } from './world.js'
 import { chaliceLines } from './chalice.js'
 import { pickupsLines } from './pickups.js'
+import { weaponLines } from './weapons.js'
 
 const fmt = (n) => Number(n).toLocaleString('en-US')
 const title = (k) => k.charAt(0).toUpperCase() + k.slice(1).toLowerCase()
@@ -30,7 +31,7 @@ function section(name, grp, gems) {
   return [...out, '']
 }
 
-export function render(s) {
+export function render(s, db = {}) {
   let out = [`# Bloodborne save: ${s.file}`, '']
   if (s.empty) return [...out, 'No character in this slot.', ''].join('\n')
   const c = s.character, h = s.header
@@ -64,8 +65,9 @@ export function render(s) {
   if (b.defeated.length) out.push(...b.defeated.map((n) => `- ${n}`))
   else out.push('None yet.')
   out.push(...worldLines(s.world))
-  out.push(...chaliceLines(s))
+  out.push(...chaliceLines(s, db.chaliceDungeons && db.chaliceDungeons.dungeons))
   out.push(...pickupsLines(s))
+  out.push(...weaponLines(s, db.weapons))
   out = [...out, '', ...section('Inventory', s.inventory, s.gems), ...section('Storage', s.storage, s.gems), ...section('Key items', s.keyItems, s.gems)]
   const i = s.integrity
   out.push(`- **Decoded:** ${fmt(i.decodedBytes)} of ${fmt(i.fileBytes)} bytes. ${i.note}.`, '')

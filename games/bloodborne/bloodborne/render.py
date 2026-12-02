@@ -1,4 +1,5 @@
 """summary -> Markdown. Bold-label bullets and tables, no emoji, no em dashes."""
+from . import chalice, weapons
 
 
 
@@ -92,6 +93,7 @@ def _chalice(s: dict) -> list[str]:
     if not c["slots"]:
         out.append("No chalice dungeon entered yet: no chalice flag is set.")
     out.append("- **Chalices held:** " + (", ".join(held) if held else "none"))
+    out += chalice.guide(held)
     return out
 
 
@@ -136,6 +138,7 @@ def render(s: dict) -> str:
     out += _world(s.get("world"))
     out += _chalice(s)
     out += _pickups(s)
+    out += weapons.lines(s)
     out += [""] + _section("Inventory", s["inventory"]) + _section("Storage", s["storage"]) + _section("Key items", s["keyItems"])
     i = s["integrity"]
     out += [f"- **Decoded:** {i['decodedBytes']:,} of {i['fileBytes']:,} bytes. {i['note']}.", ""]

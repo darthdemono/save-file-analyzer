@@ -162,7 +162,7 @@ function mermaid(br) {
   return out
 }
 
-export function renderHistory(h) {
+export function renderHistory(h, db = {}) {
   const rows = h.snapshots
   const out = ['# Bloodborne: Combined Playthrough Timeline', '']
   if (!rows.length) return [...out, 'No saves with a character were found.', ''].join('\n')
@@ -170,7 +170,7 @@ export function renderHistory(h) {
   out.push(`_Reconstructed from ${rows.length} distinct saves (${rows.reduce((a, r) => a + r.copies - 1, 0)} identical copies folded in), ${first.time} to ${last.time}. Every value comes from the save files; lamp and boss rows are event flags, which never clear._`, '',
     `_Span: ${first.playtime} (lv${first.level}) to ${last.playtime} (lv${last.level}). Final: ${last.bosses.length} of ${s.bosses.tracked} bosses, ${s.lanterns.lit.length} of ${s.lanterns.known} lamps._`, '', '---', '',
     `# Part 1: Current State (newest save: ${last.playtime}, lv${last.level})`, '')
-  out.push(...render(s).split('\n').slice(2).map((ln) => (ln.startsWith('#') ? '#' + ln : ln)))
+  out.push(...render(s, db).split('\n').slice(2).map((ln) => (ln.startsWith('#') ? '#' + ln : ln)))
   out.push('', '# Part 2: Timeline', '', '## Branches', '',
     "_Saves sorted by play time look like one line, but reloading an older save and playing on forks the run. A snapshot's parent is the latest earlier one whose progress it still contains (play time, deaths, bosses and lamps never go down)._", '')
   const forks = h.branches.filter((b) => b.parent !== null).length

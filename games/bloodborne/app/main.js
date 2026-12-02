@@ -9,7 +9,7 @@ let db = {}, last = { md: '', json: '' }
 // the game tables are generated from the owner's install (tools/gamefiles.py); without them the page shows ids
 async function loadDb() {
   const get = async (f) => { try { const r = await fetch(`db_bb/${f}`); return r.ok ? await r.json() : undefined } catch { return undefined } }
-  db = { names: await get('names.json'), gemEffects: await get('gem_effects.json'), lamps: await get('lamps.json'), world: await get('world.json'), pickups: await get('pickups.json') }
+  db = { names: await get('names.json'), gemEffects: await get('gem_effects.json'), lamps: await get('lamps.json'), world: await get('world.json'), pickups: await get('pickups.json'), chaliceDungeons: await get('chalice_dungeons.json'), weapons: await get('weapons.json') }
   $('dbnote').textContent = db.names ? '' : 'Item names are not installed here (db_bb/names.json), so items show as ids.'
 }
 
@@ -34,7 +34,7 @@ async function handle(fileList) {
   if (loaded.length === 1) {
     try {
       const s = summarize(loaded[0].bytes, loaded[0].path.split('/').pop(), db)
-      show(render(s), JSON.stringify(s, null, 1), validate(s))
+      show(render(s, db), JSON.stringify(s, null, 1), validate(s))
     } catch (e) {
       if (!(e instanceof BloodborneError)) throw e
       $('out').innerHTML = `<p class="warn">${e.message.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`
@@ -44,7 +44,7 @@ async function handle(fileList) {
   }
   const h = await history(loaded, db, sha1)
   const findings = []
-  show(renderHistory(h), JSON.stringify(h, null, 1), findings)
+  show(renderHistory(h, db), JSON.stringify(h, null, 1), findings)
 }
 
 const drop = $('drop')

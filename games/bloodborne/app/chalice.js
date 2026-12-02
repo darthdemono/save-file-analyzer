@@ -30,9 +30,25 @@ export function readChalice(d, lay, lamps = []) {
   return { slots, flagsSet: slots.reduce((a, s) => a + s.flagsSet, 0) }
 }
 
+export function chaliceGuide(held, table) {
+  const out = []
+  for (const [name, d] of Object.entries(table || {})) {
+    const mine = d.chalices.filter((c) => held.includes(c))
+    if (!mine.length) continue
+    out.push('', `#### ${name} (opened by ${mine.join(', ')})`, '')
+    const boss = Object.fromEntries(d.bosses.map((b) => [b.layer, b.boss]))
+    const layers = [...new Set([...Object.keys(boss).map(Number), ...Object.keys(d.loot).map(Number)])].sort((a, b) => a - b)
+    for (const layer of layers) {
+      const loot = d.loot[String(layer)] || []
+      out.push(`- **Layer ${layer}:** boss ${boss[layer] || 'unknown'}.` + (loot.length ? ` Loot: ${loot.join(', ')}.` : ''))
+    }
+  }
+  return out
+}
+
 export const chaliceDelta = (a, b) => ((b && b.flagsSet) || 0) - ((a && a.flagsSet) || 0)
 
-export function chaliceLines(s) {
+export function chaliceLines(s, table) {
   const c = s.chalice
   if (!c) return []
   const names = new Set()
@@ -47,5 +63,6 @@ export function chaliceLines(s) {
   }
   if (!c.slots.length) out.push('No chalice dungeon entered yet: no chalice flag is set.')
   out.push('- **Chalices held:** ' + (held.length ? held.join(', ') : 'none'))
+  out.push(...chaliceGuide(held, table))
   return out
 }
