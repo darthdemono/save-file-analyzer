@@ -35,7 +35,9 @@ jobs:
         run: pipx run ruff format --check games/fromsoftware
 
       - name: Build the site
-        run: python3 tools/build_site.py
+        run: |
+          python3 -m pip install pillow
+          python3 tools/build_site.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

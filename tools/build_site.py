@@ -133,9 +133,52 @@ GAMES = [
 ]
 CSS = "body{background:#08070a;color:#e8e4dc;font:17px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:2rem 1rem}a{color:#d9b96a}code{background:#1a181d;padding:.1em .35em;border-radius:3px}.go{display:inline-block;margin:1rem 0;padding:.7rem 1.2rem;background:#d9b96a;color:#08070a;border-radius:4px;text-decoration:none;font-weight:600}nav a{margin-right:1rem}footer{margin-top:3rem;font-size:.85rem;opacity:.7}"
 e = html.escape
+FONTS = [
+    "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+]
 
 
-def page(path, title, desc, body, ld=None):
+def og_card(slug, title):
+    """Write dist/og/<slug>.png (1200x630) and return its URL; fall back to the shared card."""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except ImportError:  # ponytail: no Pillow, every page shares the fromsoftware card
+        return BASE + "/apps/fromsoftware/og.png"
+    im = Image.new("RGB", (1200, 630), "#08070a")
+    d = ImageDraw.Draw(im)
+    d.rectangle((60, 60, 1140, 570), outline="#d9b96a", width=4)
+    font = next((f for f in FONTS if Path(f).exists()), None)
+
+    def face(n):
+        return ImageFont.truetype(font, n) if font else ImageFont.load_default(n)
+
+    big = face(84)
+    words, lines, cur = title.split(), [], ""
+    for w in words:  # greedy wrap to the box width
+        if d.textlength((cur + " " + w).strip(), font=big) > 980:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = (cur + " " + w).strip()
+    lines.append(cur)
+    y = 315 - 50 * len(lines)
+    for ln in lines:
+        d.text((110, y), ln, font=big, fill="#e8e4dc")
+        y += 100
+    d.text(
+        (110, 490),
+        "Save File Analyzer  ·  read in your browser",
+        font=face(34),
+        fill="#d9b96a",
+    )
+    (DIST / "og").mkdir(exist_ok=True)
+    im.save(DIST / "og" / f"{slug}.png", optimize=True)
+    return f"{BASE}/og/{slug}.png"
+
+
+def page(path, title, desc, body, ld=None, og=None):
+    og = og or BASE + "/apps/fromsoftware/og.png"
     url = BASE + "/" + path
     out = DIST / path / "index.html" if path else DIST / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -147,7 +190,7 @@ def page(path, title, desc, body, ld=None):
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>{e(title)}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{url}">'
         f'<meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{url}">'
-        f'<meta property="og:image" content="{BASE}/apps/fromsoftware/og.png"><meta name="twitter:card" content="summary_large_image">'
+        f'<meta property="og:image" content="{og}"><meta name="twitter:image" content="{og}"><meta name="twitter:card" content="summary_large_image">'
         f'<style>{CSS}</style>{ldj}</head><body><nav><a href="/">All games</a><a href="{REPO}">GitHub</a></nav>{body}'
         '<footer>Everything is read in your browser tab. No save file is uploaded. By <a href="https://darthdemono.com/">DarthDemono</a>, Apache 2.0.</footer></body></html>',
         encoding="utf-8",
@@ -211,6 +254,7 @@ def game_page(g):
         f"Read a {name} save ({fname}) in your browser: {note} Nothing is uploaded.",
         body,
         ld,
+        og_card(slug, name),
     )
 
 

@@ -1,0 +1,11 @@
+{
+  "name": "Bloodborne Analyzer: save viewer",
+  "short_name": "Bloodborne Analyzer",
+  "description": "Read a decrypted Bloodborne save in your browser. Nothing is uploaded.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0708",
+  "theme_color": "#0b0708",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

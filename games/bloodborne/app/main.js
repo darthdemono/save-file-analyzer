@@ -66,3 +66,4 @@ const save = (name, text, type) => { const a = document.createElement('a'); a.hr
 $('dlmd').addEventListener('click', () => save('bloodborne.md', last.md, 'text/markdown'))
 $('dljson').addEventListener('click', () => save('bloodborne.json', last.json, 'application/json'))
 loadDb()
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}))
