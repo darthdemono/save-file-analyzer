@@ -21,8 +21,8 @@ def arr(item): return {"type": "array", "items": item}
 ITEM = obj({"name": STR, "template": STR, "kind": STR, "market": STR, "count": INT, "quest": BOOL})
 schema = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/darthdemono/witcher-analyzer/schema.json",
-    "title": "witcher-analyzer save export",
+    "$id": "https://savefileanalyzer.darthdemono.com/apps/witcher/schema.json",
+    "title": "witcher save export",
     "description": "One summary per Witcher 1 save. Python (witcher/tw1.py) and JavaScript (app/tw1.js) produce identical documents, held together by tools/parity.mjs.",
     **obj({
         "meta": obj({"saveName": STR, "slot": NINT, "area": STR, "title": STR, "files": INT, "modules": arr(STR), "bytes": INT, "difficulty": NINT, "startingModule": NSTR, "note": STR}),

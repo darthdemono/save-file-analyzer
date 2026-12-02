@@ -1,5 +1,5 @@
 // Offline support: the app does all its work locally once loaded, so caching its own files is enough.
-const CACHE = "witcher-analyzer-v1";
+const CACHE = "witcher-v1";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon.svg", "app/main.js", "app/worker.js", "app/gff.js", "app/container.js", "app/tw1.js", "app/render.js", "app/combine.js", "app/view.js", "app/mdview.js",
   "db_tw1/items.json", "db_tw1/baseitems.json", "db_tw1/spells.json", "db_tw1/marketcat.json", "css/theme.css", "css/normal.css", "css/controls.css", "css/site.css", "css/document.css", "css/view.css", "graphics/noise.svg"];
 

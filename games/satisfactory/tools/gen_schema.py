@@ -22,8 +22,8 @@ def arr(item): return {"type": "array", "items": item}
 
 schema = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/darthdemono/satisfactory-analyzer/schema.json",
-    "title": "satisfactory-analyzer save export",
+    "$id": "https://savefileanalyzer.darthdemono.com/apps/satisfactory/schema.json",
+    "title": "satisfactory save export",
     "description": "One summary per world save. Every figure is read from the file; derived figures are named as such in the Markdown. Python (sav/model.py) and JavaScript (app/model.js) produce identical documents, held together by tools/parity.mjs.",
     **obj({
         "meta": obj({"saveName": NSTR, "sessionName": STR, "saved": STR, "playSeconds": INT, "buildVersion": INT, "saveVersion": INT, "headerType": INT,

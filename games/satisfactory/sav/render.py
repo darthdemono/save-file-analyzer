@@ -1,6 +1,6 @@
-"""summary dict -> Markdown. Same shape as the sl2-analyzer exports: bold-label bullets, tables,
+"""summary dict -> Markdown. Same shape as the FromSoftware exports: bold-label bullets, tables,
 details blocks for reference material."""
-REPO_NOTE = "_Made by satisfactory-analyzer. Figures worked out from the save rather than stored in it say so where they appear._"
+REPO_NOTE = "_Made by Save File Analyzer. Figures worked out from the save rather than stored in it say so where they appear._"
 
 
 def n(v):

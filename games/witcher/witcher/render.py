@@ -1,7 +1,7 @@
 """summary dict -> Markdown. Bold-label bullets, tables, counts as a plain column."""
 from collections import Counter
 
-NOTE = "_Made by witcher-analyzer. Figures worked out from the save rather than stored in it say so where they appear._"
+NOTE = "_Made by Save File Analyzer. Figures worked out from the save rather than stored in it say so where they appear._"
 
 
 def n(v):

@@ -4,7 +4,7 @@
   python3 tools/gamefiles.py list  <msg dir>/engus         # the FMG tables inside item.msgbnd.dcx
   python3 tools/gamefiles.py names <msg dir>/engus db_bb   # write db_bb/names.json
 
-The DCX / BND4 / FMG readers are the minimal ones from sl2-analyzer's tools, kept here so this repo stays standalone.
+The DCX / BND4 / FMG readers are the minimal ones from the fromsoftware reader's tools, kept here so this repo stays standalone.
 Names are never typed by hand: they are read from the install.
 """
 import json

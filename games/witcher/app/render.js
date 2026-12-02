@@ -1,5 +1,5 @@
 // summary -> Markdown. A port of witcher/render.py, byte for byte.
-const NOTE = "_Made by witcher-analyzer. Figures worked out from the save rather than stored in it say so where they appear._";
+const NOTE = "_Made by Save File Analyzer. Figures worked out from the save rather than stored in it say so where they appear._";
 
 const grp = (x) => (x === 0 ? 0 : x).toLocaleString("en-US", { maximumFractionDigits: 0, useGrouping: true });
 
