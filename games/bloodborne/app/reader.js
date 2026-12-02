@@ -3,6 +3,7 @@
 import { BOSSES } from './bosses.js'
 import { readWorld } from './world.js'
 import { readChalice } from './chalice.js'
+import { readPickups } from './pickups.js'
 import { isSet } from './flags.js'
 
 export const SIZE = 0x140000
@@ -176,6 +177,7 @@ export function summarize(bytes, name = '', db = {}) {
   const flags = BOSSES.map(([n, fl]) => [n, fl.every(([off, mask]) => (d[lay.aob + off] & mask) === mask)])
   out.world = readWorld(d, lay, db.world)
   out.chalice = readChalice(d, lay, lamps)
+  out.pickups = readPickups(d, lay, db.pickups)
   out.bosses = { tracked: BOSSES.length, defeated: flags.filter(([, dead]) => dead).map(([n]) => n) }
   out.integrity = {
     fileBytes: d.length, username: u, inventory: lay.inventory, storage: lay.storage, keyItems: lay.key, flags: lay.aob,

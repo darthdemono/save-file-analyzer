@@ -2,6 +2,7 @@
 import { itemLabel } from './reader.js'
 import { worldLines } from './world.js'
 import { chaliceLines } from './chalice.js'
+import { pickupsLines } from './pickups.js'
 
 const fmt = (n) => Number(n).toLocaleString('en-US')
 const title = (k) => k.charAt(0).toUpperCase() + k.slice(1).toLowerCase()
@@ -64,6 +65,7 @@ export function render(s) {
   else out.push('None yet.')
   out.push(...worldLines(s.world))
   out.push(...chaliceLines(s))
+  out.push(...pickupsLines(s))
   out = [...out, '', ...section('Inventory', s.inventory, s.gems), ...section('Storage', s.storage, s.gems), ...section('Key items', s.keyItems, s.gems)]
   const i = s.integrity
   out.push(`- **Decoded:** ${fmt(i.decodedBytes)} of ${fmt(i.fileBytes)} bytes. ${i.note}.`, '')

@@ -18,6 +18,7 @@
     "lanterns",
     "world",
     "chalice",
+    "pickups",
     "bosses",
     "integrity"
    ],
@@ -378,6 +379,29 @@
       },
       "flagsSet": {
        "type": "integer"
+      }
+     }
+    },
+    "pickups": {
+     "type": "object",
+     "required": [
+      "found",
+      "total",
+      "unreadable",
+      "areas"
+     ],
+     "properties": {
+      "found": {
+       "type": "integer"
+      },
+      "total": {
+       "type": "integer"
+      },
+      "unreadable": {
+       "type": "integer"
+      },
+      "areas": {
+       "type": "string"
       }
      }
     },

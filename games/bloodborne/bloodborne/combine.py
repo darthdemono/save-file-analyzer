@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from . import chalice, world
+from . import chalice, pickups, world
 from .bb import STATS, summarize
 from .container import BloodborneError
 from .render import render
@@ -94,6 +94,7 @@ def _step(a: dict, b: dict) -> dict:
         "lampsLit": [x for x in sb["lanterns"]["lit"] if x not in sa["lanterns"]["lit"]],
         "world": world.delta(sa.get("world"), sb.get("world")),
         "chalice": chalice.delta(sa.get("chalice"), sb.get("chalice")),
+        "pickups": pickups.taken(sa.get("pickups"), sb.get("pickups")),
         "restored": b["playtimeMs"] < a["playtimeMs"],
     }
 
@@ -145,7 +146,7 @@ def history(paths) -> dict:
         seen[digest] = {"time": stamp(f).isoformat(timespec="seconds"), "path": str(f), "copies": 1, "playtimeMs": s["header"]["playtimeMs"],
                         "playtime": s["header"]["playtime"], **s["character"], "bosses": s["bosses"]["defeated"], "lamps": len(s["lanterns"]["lit"]),
                         "gates": (s.get("world") or {}).get("gates", {}).get("open", 0), "npcFlags": (s.get("world") or {}).get("npc", {}).get("flagsSet", 0),
-                        "chalice": (s.get("chalice") or {}).get("flagsSet", 0), "_s": s}
+                        "chalice": (s.get("chalice") or {}).get("flagsSet", 0), "pickups": (s.get("pickups") or {}).get("found", 0), "_s": s}
         rows.append(seen[digest])
     rows.sort(key=lambda r: (r["time"], r["playtimeMs"]))
     notes, steps = [], []
@@ -226,12 +227,14 @@ def _step_lines(c: dict) -> list[str]:
         out.append("- Cutscenes seen: " + ", ".join(wd["cutscenes"]))
     if c["chalice"]:
         out.append(f"- Chalice dungeon flags {_signed(c['chalice'])}")
+    if c["pickups"]:
+        out.append("- Item pickups taken: " + ", ".join(c["pickups"]))
     return out or ["- No change in the tracked values."]
 
 
 def _key(r: dict) -> tuple:
     """What counts as movement between two snapshots (play time and echoes swing with every death, so only echoes-neutral values count)."""
-    return (r["level"], r["deaths"], r["insight"], tuple(r["stats"][k] for k in STATS), len(r["bosses"]), r["lamps"], r["gates"], r["npcFlags"], r["chalice"])
+    return (r["level"], r["deaths"], r["insight"], tuple(r["stats"][k] for k in STATS), len(r["bosses"]), r["lamps"], r["gates"], r["npcFlags"], r["chalice"], r["pickups"])
 
 
 def _mermaid(br: list[dict]) -> list[str]:

@@ -63,6 +63,20 @@ def _world(w: dict | None) -> list[str]:
     return out
 
 
+def _pickups(s: dict) -> list[str]:
+    """Item pickups found against every pickup flag in the game's item lots, with what is still missing in the maps you have been to."""
+    p = s.get("pickups")
+    if not p:
+        return []
+    out = ["", f"### Item pickups ({p['found']} of {p['total']} found)", "", "| Area | Found | Of |", "|---|---|---|"]
+    out += [f"| {a['label']} | {a['found']} | {a['total']} |" for a in p["areas"]]
+    seen = [a for a in p["areas"] if a["found"] and a["missed"]]
+    if seen:
+        out += ["", "#### Not picked up yet, in areas you have been to", ""]
+        out += [f"- **{a['label']}:** " + ", ".join(sorted(a["missed"])) for a in seen]
+    return out
+
+
 def _chalice(s: dict) -> list[str]:
     """Chalice dungeon progress: flags counted per type, and the chalices held. The engine tables do not name chalice flags."""
     c = s.get("chalice")
@@ -121,6 +135,7 @@ def render(s: dict) -> str:
     out += [f"- {n}" for n in b["defeated"]] or ["None yet."]
     out += _world(s.get("world"))
     out += _chalice(s)
+    out += _pickups(s)
     out += [""] + _section("Inventory", s["inventory"]) + _section("Storage", s["storage"]) + _section("Key items", s["keyItems"])
     i = s["integrity"]
     out += [f"- **Decoded:** {i['decodedBytes']:,} of {i['fileBytes']:,} bytes. {i['note']}.", ""]

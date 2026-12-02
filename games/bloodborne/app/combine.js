@@ -3,6 +3,7 @@ import { summarize, BloodborneError } from './reader.js'
 import { render } from './render.js'
 import { worldDelta } from './world.js'
 import { chaliceDelta } from './chalice.js'
+import { pickupsTaken } from './pickups.js'
 
 const STATS = ['vigor', 'endurance', 'strength', 'skill', 'bloodtinge', 'arcane']
 const SNAP = /BB_(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})/
@@ -56,6 +57,7 @@ function step(a, b) {
     lampsLit: sb.lanterns.lit.filter((x) => !sa.lanterns.lit.includes(x)),
     world: worldDelta(sa.world, sb.world),
     chalice: chaliceDelta(sa.chalice, sb.chalice),
+    pickups: pickupsTaken(sa.pickups, sb.pickups),
     restored: b.playtimeMs < a.playtimeMs,
   }
 }
@@ -92,7 +94,7 @@ export async function history(files, db, sha1) {
     if (s.empty) { empty++; continue }
     const digest = await sha1(f.bytes)
     if (seen.has(digest)) { seen.get(digest).copies++; continue }
-    const row = { time: f.t, path: f.path, copies: 1, playtimeMs: s.header.playtimeMs, playtime: s.header.playtime, ...s.character, bosses: s.bosses.defeated, lamps: s.lanterns.lit.length, gates: s.world ? s.world.gates.open : 0, npcFlags: s.world ? s.world.npc.flagsSet : 0, chalice: s.chalice ? s.chalice.flagsSet : 0, _s: s }
+    const row = { time: f.t, path: f.path, copies: 1, playtimeMs: s.header.playtimeMs, playtime: s.header.playtime, ...s.character, bosses: s.bosses.defeated, lamps: s.lanterns.lit.length, gates: s.world ? s.world.gates.open : 0, npcFlags: s.world ? s.world.npc.flagsSet : 0, chalice: s.chalice ? s.chalice.flagsSet : 0, pickups: s.pickups ? s.pickups.found : 0, _s: s }
     seen.set(digest, row)
     rows.push(row)
   }
@@ -142,10 +144,11 @@ function stepLines(c) {
   if (wd.npc.length) out.push('- NPC states: ' + wd.npc.join(', '))
   if (wd.cutscenes.length) out.push('- Cutscenes seen: ' + wd.cutscenes.join(', '))
   if (c.chalice) out.push(`- Chalice dungeon flags ${signed(c.chalice)}`)
+  if (c.pickups.length) out.push('- Item pickups taken: ' + c.pickups.join(', '))
   return out.length ? out : ['- No change in the tracked values.']
 }
 
-const moveKey = (r) => JSON.stringify([r.level, r.deaths, r.insight, STATS.map((k) => r.stats[k]), r.bosses.length, r.lamps, r.gates, r.npcFlags, r.chalice])
+const moveKey = (r) => JSON.stringify([r.level, r.deaths, r.insight, STATS.map((k) => r.stats[k]), r.bosses.length, r.lamps, r.gates, r.npcFlags, r.chalice, r.pickups])
 
 function mermaid(br) {
   const out = ['```mermaid', 'flowchart TD']
