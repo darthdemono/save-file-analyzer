@@ -63,6 +63,10 @@ Every story event is a numbered flag, and the save holds the whole store: **a po
 
 **Sources:** hazeyxd23/bloodborne_pc_windows_port `docs/party/event_flags.md` and `gpu/shim/party/party_flags.inc` (a reverse-engineering of the 1.09 engine: the store layout, the id scheme, and per-category lists of flags: 83 boss-defeated, 110 lamp, 144 shortcut/door, 115 NPC quest, 1,287 item pickup, 22 cutscene), read as documentation only. Souls Modding Wiki's Bloodborne section lists the param tables and has an empty event flag page.
 
+## Chalice dungeons (bloodborne/chalice.py)
+
+The store's pool has six chalice instance block groups after the 17 mapped maps (map indexes 17 to 22, areas 41 to 46). Slot 1 (area 41) is the one in use. Its flags belong to whichever dungeon is loaded and are rebuilt when another chalice is used, so they describe the current dungeon, not a history. **Verified on this machine's saves:** every snapshot up to 01:06 on 1 Dec 2026 has zero chalice flags; the 01:53 snapshot (Pthumeru Root Chalice picked up) has 125 (types 1, 5, 7), and the 17:08 snapshot on 2 Dec, after the first dungeon was cleared (Central Pthumeru Chalice picked up), has 197. The engine tables call these flags out of scope and name none, and the dungeon tile scripts (`event/m29_*`) are not mapped to them, so the report counts events, item pickups and other flags and does not name steps, rooms or bosses. Type 9 groups are left out: their bits switch back off. Loot comes from the inventory difference between snapshots, which the combined report already prints.
+
 ## Names
 
 Read from the game, not typed: `tools/gamefiles.py names <msg dir> db_bb` decompresses `item.msgbnd.dcx` (DCX with plain zlib `DFLT`, then BND4, then FMG) and writes `db_bb/names.json` for goods (FMG `アイテム名`), weapons (`武器名`) and armor (`防具名`). The FMG ids are the ids in the save: goods 1000 is Blood Vial, weapon 5000000 is Hunter Axe. Three armor ids (900000 to 902000) are placeholder rows the game ships without a name and show as "unnamed armor".
