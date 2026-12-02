@@ -18,3 +18,22 @@ AGENTS*.md
 CLAUDE*.md
 CODEX*.md
 GEMINI*.md
+
+# Per-game working files (merged from the separate repositories)
+.venv/
+*.pyc
+node_modules/
+output/
+.serena/
+.agents/
+.parity.json
+.parity.md
+.parity-history.md
+Handoff/
+handoff/
+Research/
+research/
+AGENTS.local.md
+
+# Site build output
+dist/
