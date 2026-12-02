@@ -367,7 +367,9 @@ def edit_save(args):
         sys.exit(str(exc))
     folder = os.path.dirname(output) or os.curdir
     os.makedirs(folder, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=".save-file-analyzer-", suffix=".tmp", dir=folder)
+    fd, temporary = tempfile.mkstemp(
+        prefix=".save-file-analyzer-", suffix=".tmp", dir=folder
+    )
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
@@ -437,7 +439,9 @@ def write_archive_manifest(
         }
     folder = os.path.dirname(path) or os.curdir
     os.makedirs(folder, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=".save-file-analyzer-", suffix=".tmp", dir=folder)
+    fd, temporary = tempfile.mkstemp(
+        prefix=".save-file-analyzer-", suffix=".tmp", dir=folder
+    )
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(manifest, f, ensure_ascii=False, indent=2)
