@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from . import world
+from . import chalice, world
 from .bb import STATS, summarize
 from .container import BloodborneError
 from .render import render
@@ -93,6 +93,7 @@ def _step(a: dict, b: dict) -> dict:
         "gems": _gained([_gem_text(g) for g in sb["gems"]], gems_a),      # by content: a gem's handle changes between saves
         "lampsLit": [x for x in sb["lanterns"]["lit"] if x not in sa["lanterns"]["lit"]],
         "world": world.delta(sa.get("world"), sb.get("world")),
+        "chalice": chalice.delta(sa.get("chalice"), sb.get("chalice")),
         "restored": b["playtimeMs"] < a["playtimeMs"],
     }
 
@@ -143,7 +144,8 @@ def history(paths) -> dict:
             continue
         seen[digest] = {"time": stamp(f).isoformat(timespec="seconds"), "path": str(f), "copies": 1, "playtimeMs": s["header"]["playtimeMs"],
                         "playtime": s["header"]["playtime"], **s["character"], "bosses": s["bosses"]["defeated"], "lamps": len(s["lanterns"]["lit"]),
-                        "gates": (s.get("world") or {}).get("gates", {}).get("open", 0), "npcFlags": (s.get("world") or {}).get("npc", {}).get("flagsSet", 0), "_s": s}
+                        "gates": (s.get("world") or {}).get("gates", {}).get("open", 0), "npcFlags": (s.get("world") or {}).get("npc", {}).get("flagsSet", 0),
+                        "chalice": (s.get("chalice") or {}).get("flagsSet", 0), "_s": s}
         rows.append(seen[digest])
     rows.sort(key=lambda r: (r["time"], r["playtimeMs"]))
     notes, steps = [], []
@@ -170,12 +172,13 @@ def history(paths) -> dict:
     for r in rows:
         for x in r["_s"]["lanterns"]["lit"]:
             lamp_seen.setdefault(x, r["time"])
+    chalice_seen = [{"time": b["time"], "flagsSet": b["chalice"], "added": b["chalice"] - a["chalice"]} for a, b in zip(rows, rows[1:]) if b["chalice"] > a["chalice"]]
     latest = rows[-1]["_s"] if rows else None
     for r in rows:
         r.pop("_s")
     return {"snapshots": rows, "emptySlots": empty, "branches": branches, "skipped": skipped, "notes": notes, "changes": steps,
             "bossTimeline": [{"boss": b, "firstSeenDefeated": t} for b, t in first_seen.items()],
-            "lampTimeline": [{"lamp": n, "firstSeenLit": t} for n, t in lamp_seen.items()], "latest": latest}
+            "lampTimeline": [{"lamp": n, "firstSeenLit": t} for n, t in lamp_seen.items()], "chaliceTimeline": chalice_seen, "latest": latest}
 
 
 def _signed(n: int) -> str:
@@ -221,12 +224,14 @@ def _step_lines(c: dict) -> list[str]:
         out.append("- NPC states: " + ", ".join(wd["npc"]))
     if wd["cutscenes"]:
         out.append("- Cutscenes seen: " + ", ".join(wd["cutscenes"]))
+    if c["chalice"]:
+        out.append(f"- Chalice dungeon flags {_signed(c['chalice'])}")
     return out or ["- No change in the tracked values."]
 
 
 def _key(r: dict) -> tuple:
     """What counts as movement between two snapshots (play time and echoes swing with every death, so only echoes-neutral values count)."""
-    return (r["level"], r["deaths"], r["insight"], tuple(r["stats"][k] for k in STATS), len(r["bosses"]), r["lamps"], r["gates"], r["npcFlags"])
+    return (r["level"], r["deaths"], r["insight"], tuple(r["stats"][k] for k in STATS), len(r["bosses"]), r["lamps"], r["gates"], r["npcFlags"], r["chalice"])
 
 
 def _mermaid(br: list[dict]) -> list[str]:
@@ -276,6 +281,8 @@ def render_history(h: dict) -> str:
     out += [f"- {b['boss']}: first seen defeated in the snapshot of {b['firstSeenDefeated']}" for b in h["bossTimeline"]] or ["No boss defeated in any snapshot."]
     out += ["", "## Lamps: first appearance", ""]
     out += [f"- {l['lamp']}: first seen lit in the snapshot of {l['firstSeenLit']}" for l in h["lampTimeline"]] or ["No lamp lit in any snapshot."]
+    out += ["", "## Chalice dungeons: flags set per snapshot", ""]
+    out += [f"- {c['time']}: {c['flagsSet']} chalice flags set ({_signed(c['added'])})" for c in h["chaliceTimeline"]] or ["No chalice dungeon flag set in any snapshot."]
     if h["changes"]:
         out += ["", "## Between snapshots", ""]
         for c in h["changes"]:

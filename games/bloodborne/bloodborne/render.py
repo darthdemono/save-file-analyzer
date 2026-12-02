@@ -63,6 +63,23 @@ def _world(w: dict | None) -> list[str]:
     return out
 
 
+def _chalice(s: dict) -> list[str]:
+    """Chalice dungeon progress: flags counted per type, and the chalices held. The engine tables do not name chalice flags."""
+    c = s.get("chalice")
+    if c is None:
+        return []
+    held = sorted({g["name"] for grp in (s["inventory"], s["storage"], s["keyItems"]) for g in grp["goods"] if "Chalice" in (g.get("name") or "")})
+    out = ["", f"### Chalice dungeons ({c['flagsSet']} event flags set in the chalice slot)", "",
+           "_The engine's tables do not name chalice flags, so progress is counted, not named. The flags belong to the dungeon loaded in the slot and are rebuilt when another chalice is used._", ""]
+    for sl in c["slots"]:
+        t = sl["byType"]
+        out.append(f"- **Slot m{sl['area']}:** {sl['flagsSet']} flags (events {t['type1']}, item pickups {t['type5']}, type 6 {t['type6']}, type 7 {t['type7']})")
+    if not c["slots"]:
+        out.append("No chalice dungeon entered yet: no chalice flag is set.")
+    out.append("- **Chalices held:** " + (", ".join(held) if held else "none"))
+    return out
+
+
 def render(s: dict) -> str:
     out = [f"# Bloodborne save: {s['file']}", ""]
     if s["empty"]:
@@ -102,6 +119,7 @@ def render(s: dict) -> str:
     out += ["", f"### Bosses defeated ({len(b['defeated'])} of {b['tracked']} tracked)", ""]
     out += [f"- {n}" for n in b["defeated"]] or ["None yet."]
     out += _world(s.get("world"))
+    out += _chalice(s)
     out += [""] + _section("Inventory", s["inventory"]) + _section("Storage", s["storage"]) + _section("Key items", s["keyItems"])
     i = s["integrity"]
     out += [f"- **Decoded:** {i['decodedBytes']:,} of {i['fileBytes']:,} bytes. {i['note']}.", ""]
