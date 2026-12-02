@@ -1,0 +1,34 @@
+"""Chalice dungeon progress, read from the event flag store (flags.py).
+The store keeps one block group per map in its table, and the six chalice instances (areas 41 to 46) sit after them at map indexes 17 to 22
+(notes/event_flags in the engine reverse-engineering: "areas 41..46 (chalice instances) -> 17..22"). The instance is reused: the flags
+belong to the dungeon loaded in that slot, and the game rebuilds them when another chalice is used. The engine's own tables do not name
+chalice flags ("out of scope"), so this counts flags set per type instead of naming steps. Type 9 groups are left out because they hold
+state that switches back off (checked against two real snapshots)."""
+from . import flags
+from .layout import Layout
+
+FIRST_INDEX = len(flags.MAPS)
+SLOTS = 6
+TYPES = (1, 5, 6, 7)
+
+
+def read(data: bytes, lay: Layout) -> dict:
+    slots = []
+    for i in range(SLOTS):
+        counts = {}
+        for t in TYPES:
+            n = 0
+            for z in range(10):
+                key = z * 115 + 50 + 23 * flags.MAP_TYPES.index(t) + FIRST_INDEX + i
+                at = lay.aob + flags.POOL_AFTER_AOB + key * flags.BLOCK
+                n += sum(bin(b).count("1") for b in data[at:at + flags.BLOCK])
+            counts[f"type{t}"] = n
+        total = sum(counts.values())
+        if total:
+            slots.append({"area": 41 + i, "flagsSet": total, "byType": counts})
+    return {"slots": slots, "flagsSet": sum(s["flagsSet"] for s in slots)}
+
+
+def delta(a: dict | None, b: dict | None) -> int:
+    """Chalice flags a later snapshot set that the earlier one did not have (negative when a different chalice was loaded)."""
+    return (b or {}).get("flagsSet", 0) - (a or {}).get("flagsSet", 0)

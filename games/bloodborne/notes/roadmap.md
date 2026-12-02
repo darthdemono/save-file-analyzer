@@ -1,0 +1,32 @@
+# Roadmap against sl2-analyzer
+
+Each feature of `~/Code/sl2-analyzer`, and where Bloodborne stands. "Blocked" means the save fields are not decoded yet, so there is nothing to show; the blocker is the format reader, not the UI.
+
+| sl2-analyzer feature | Bloodborne | Notes |
+|---|---|---|
+| Markdown report for one save | done | name, level, stats, health, stamina, echoes, insight |
+| JSON output + `schema.json` | done | `tools/gen_schema.py`, `tests/test_schema_validate.py` |
+| Combined history of a folder | done | folds identical copies, reports a stat that drops |
+| `--validate` ("does this save add up") | done | level rule, stat range, name, health |
+| Tests on real saves | done | level = stat sum - 50 on every snapshot |
+| Browser app + parity gate (`app/*.js`, `tools/parity.mjs`) | done | page, JS port of the reader, renderer and history; parity on 130 real saves; checked in headless Chromium at phone width |
+| Derived stats (HP, stamina, damage from attributes) | partial | health and stamina are read from the save; the formulas need the game's param tables |
+| Inventory, storage, key items | done | named from the game's own message files; equipped gear not yet |
+| Gems and runes, gem slots | done | shape, effects named from the game, which weapon or armor each is fitted to |
+| Equipped gear | done | worn weapons (stored order) and armor |
+| Bosses defeated | done | 22 flags read; Father Gascoigne confirmed by a real kill, the other 21 not yet seen |
+| Lanterns (lamps) lit | done | 53 lamps from the game's text, read through the event flag store (`bloodborne/flags.py`), checked against boss offsets |
+| Gates (doors, levers, elevators, ladders), NPC quest steps, cutscenes, key events | done, partly named | 407 gate flags by area with the game's own event names (EMELD, put into English by hand), four NPC blocks with the meanings the engine notes give, 24 cutscene flags, 55 key-event flags; counts grow monotonically across 38 real snapshots (gates 21 to 58, NPC flags 38 to 87). A gate event's name is generic ("door opened"), so a named door or shortcut is not possible from the game files alone |
+| Chalice dungeons | partly | slot flags counted per type and shown per snapshot (`bloodborne/chalice.py`); steps and bosses not named, the engine tables name none; loot is the snapshot inventory difference |
+| Item pickups (1,287 flags) | ids known, names not | needs ItemLotParam rows |
+| Play time, deaths, NG cycle | done | play time also exposes restored saves in the history |
+| Map position | blocked | the editor reads coordinates by a pattern; not located here |
+| Item names from the game's own files (`tools/gamefiles.py`) | done | goods, weapons, armor; origin names and gem effects still to do |
+| Progress inference with "a floor" wording | blocked | needs flags |
+| Timeline charts | not started | needs more than six numbers per snapshot to be worth drawing |
+| Owner account check | not applicable | a PS4 save is bound to an account id, but the decrypted bbport files carry none |
+| Save editing (steam id swap, slot clearing) | not applicable | BB-Recover and BB-Save in the pwsh profile cover safe restore; writing stats is out of scope |
+
+## What is left
+
+The stream is read by anchors, not parsed end to end, and that works for everything above. Still open, in order of value: equipped gear and gems (the 60-byte equipment blocks and 40-byte gem records), lanterns and other event flags (find them by diffing snapshots taken around one event, as the boss flags will be confirmed), map position, appearance and origin names, then the service worker / install manifest the sibling apps have, and the timeline chart.
