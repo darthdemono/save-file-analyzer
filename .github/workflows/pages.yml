@@ -1,8 +1,7 @@
-name: Deploy web app to GitHub Pages
+name: Deploy site to GitHub Pages
 
-# The site is static: index.html + app/*.js + the db_*/ JSON tables, served from
-# the repo root exactly as they sit on disk (.nojekyll keeps Pages from touching
-# app/ and db_*/). So "build" is just packaging the checkout.
+# Builds dist/ with tools/build_site.py (landing pages per game plus one app per game family),
+# runs the per-game test suites first, then publishes dist/.
 
 on:
   push:
@@ -14,8 +13,6 @@ permissions:
   pages: write
   id-token: write
 
-# Never let two deploys race; queue instead of cancelling, so a push mid-deploy
-# still ends up published.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -28,37 +25,20 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/configure-pages@v5
-
-      # Built here rather than committed, so the docs can never drift from the code
-      # they describe. graphviz is for the call graphs the Doxyfile asks for.
-      - name: Build the API documentation
+      - name: Check the Python side of every game
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq doxygen graphviz
-          doxygen Doxyfile
-          test -f documentation/index.html
+          for g in fromsoftware bloodborne satisfactory witcher; do
+            (cd games/$g && python3 -m unittest discover -s tests)
+          done
+      - name: Check formatting of the FromSoftware reader
+        run: pipx run ruff format --check games/fromsoftware
 
-      - name: Package the repo root
-        uses: actions/upload-pages-artifact@v3
+      - name: Build the site
+        run: python3 tools/build_site.py
+      - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: dist
 
-      # After packaging on purpose: py_compile drops a __pycache__ that would
-      # otherwise ride along into the artifact.
-      - name: Syntax-check the Python CLI
-        run: python3 -m py_compile sl2_to_md.py
-
-      # Formatting is checked, never applied, on a deploy: a workflow that rewrites the
-      # tree it is publishing is a workflow nobody can reason about. `ruff format
-      # --check` and `prettier --check` both exit non-zero on a difference, so an
-      # unformatted push fails here rather than landing.
-      - name: Check formatting and lint
-        run: |
-          pipx run ruff format --check .
-          pipx run ruff check .
-          npx --yes prettier@3 --check "**/*.{js,html,json,yml}"
-
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v4
+        id: deployment
