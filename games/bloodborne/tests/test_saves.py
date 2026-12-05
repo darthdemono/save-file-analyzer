@@ -204,6 +204,35 @@ class Chalice(unittest.TestCase):
         r = chalice.read(bytes(d), lay, lamps)
         self.assertEqual(r["slots"][0]["layers"], ["Chamber of the Seal", "Layer One", "Layer One: Heart"])
 
+    def test_a_fixed_dungeon_names_what_was_taken_what_is_left_and_which_bosses_are_dead(self):
+        from bloodborne import chalice, flags, layout
+        d = bytearray(make_save())
+        lay = layout.find(bytes(d))
+        block = lambda t, zone: lay.aob + flags.POOL_AFTER_AOB + (zone * 115 + 50 + 23 * flags.MAP_TYPES.index(t) + len(flags.MAPS)) * flags.BLOCK
+        d[block(9, 0) + 12:block(9, 0) + 16] = bytes.fromhex("1d145a00")
+        for t, flag in ((5, 1201), (1, 1800)):
+            d[block(t, 1) + (flag % 1000 >> 3)] |= 0x80 >> (flag % 1000 & 7)
+        table = {"1d145a00": {"chalice": "Central Pthumeru Chalice", "bosses": ["A", "B"], "treasures": [
+            {"layer": 1, "flag": 1201, "slot": True, "items": "Ritual Blood (2) x2"}, {"layer": 2, "flag": 1202, "slot": True, "items": "Sage's Wrist"}]}}
+        r = chalice.read(bytes(d), lay, [], table)
+        got = r["slots"][0]["dungeon"]
+        self.assertEqual([t["items"] for t in got["taken"]], ["Ritual Blood (2) x2"])
+        self.assertEqual([t["items"] for t in got["left"]], ["Sage's Wrist"])
+        self.assertEqual([b["defeated"] for b in got["bosses"]], [True, False])
+        self.assertIn("1 of 2", "\n".join(chalice.lines(r["slots"][0])))
+        self.assertEqual(chalice.taken(None, r), ["Ritual Blood (2) x2"])
+        self.assertEqual(chalice.taken(r, r), [])
+        self.assertIsNone(chalice.read(bytes(d), lay, [], {})["slots"][0]["dungeon"])
+
+    def test_the_shipped_dungeon_table_numbers_each_treasure_once(self):
+        from bloodborne import chalice
+        maps = chalice.fixed()
+        self.assertEqual(len(maps), 10)
+        for m in maps.values():
+            bits = [t["flag"] for t in m["treasures"] if t["slot"]]
+            self.assertEqual(len(bits), len(set(bits)), m["chalice"])
+            self.assertTrue(all(0 <= t["layer"] <= len(m["bosses"]) for t in m["treasures"]), m["chalice"])
+
     def test_only_the_slot_a_chalice_was_loaded_into_counts_on_real_saves(self):
         from bloodborne import chalice, layout
         if not SNAPSHOTS.exists():

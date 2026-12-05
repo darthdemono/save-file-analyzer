@@ -53,6 +53,25 @@ def bnd(data: bytes) -> list[tuple[int, str, bytes]]:
     return out
 
 
+def msb_treasures(blob: bytes) -> list[tuple[int, int]]:
+    """(event id, item lot id) of every treasure of a Bloodborne MSB map file, in event id order.
+    Header: "MSB ", then a chain of param lists from 0x10, each {i32 unk, i32 count, i64 name offset, i64 entry offsets
+    [count - 1], i64 next list}. An event entry is {i64 name, i32 event id, i32 type, ..., i64 base data, i64 type data};
+    type 4 is a treasure and the fifth i32 of its type data is the item lot."""
+    d, at, out = dcx(blob), 0x10, []
+    while at:
+        count, name = struct.unpack_from("<i", d, at + 4)[0], struct.unpack_from("<q", d, at + 8)[0]
+        offs = struct.unpack_from("<%dq" % count, d, at + 16)
+        if d[name:name + 32].decode("utf-16-le", "replace").startswith("EVENT_PARAM_ST"):
+            for o in offs[:-1]:
+                eid, kind = struct.unpack_from("<ii", d, o + 8)
+                if kind == 4:
+                    data = struct.unpack_from("<q", d, o + 32)[0]
+                    out.append((eid, struct.unpack_from("<i", d, o + data + 16)[0]))
+        at = offs[-1]
+    return sorted(out)
+
+
 def fmg(blob: bytes) -> dict[int, str]:
     e = ">" if blob[1] else "<"
     wide = blob[2] == 2
