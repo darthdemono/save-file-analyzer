@@ -17,7 +17,7 @@ Each feature of `~/Code/sl2-analyzer`, and where Bloodborne stands. "Blocked" me
 | Bosses defeated | done | 22 flags read; Father Gascoigne confirmed by a real kill, the other 21 not yet seen |
 | Lanterns (lamps) lit | done | 53 lamps from the game's text, read through the event flag store (`bloodborne/flags.py`), checked against boss offsets |
 | Gates (doors, levers, elevators, ladders), NPC quest steps, cutscenes, key events | done, partly named | 407 gate flags by area with the game's own event names (EMELD, put into English by hand), four NPC blocks with the meanings the engine notes give, 24 cutscene flags, 55 key-event flags; counts grow monotonically across 38 real snapshots (gates 21 to 58, NPC flags 38 to 87). A gate event's name is generic ("door opened"), so a named door or shortcut is not possible from the game files alone |
-| Chalice dungeons | partly | slot flags counted per type and shown per snapshot (`bloodborne/chalice.py`); steps and bosses not named, the engine tables name none; loot is the snapshot inventory difference |
+| Chalice dungeons | fixed done, root partly | the ten fixed dungeons name layer bosses and every treasure from the game files (`db_bb/chalice_fixed.json`); root chalices (random layout) are counted per flag type |
 | Item pickups (1,287 flags) | ids known, names not | needs ItemLotParam rows |
 | Play time, deaths, NG cycle | done | play time also exposes restored saves in the history |
 | Map position | blocked | the editor reads coordinates by a pattern; not located here |

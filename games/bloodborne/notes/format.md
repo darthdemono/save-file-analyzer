@@ -65,7 +65,19 @@ Every story event is a numbered flag, and the save holds the whole store: **a po
 
 ## Chalice dungeons (bloodborne/chalice.py)
 
-The store's pool has six chalice instance block groups after the 17 mapped maps (map indexes 17 to 22, areas 41 to 46). Slot 1 (area 41) is the one in use. Its flags belong to whichever dungeon is loaded and are rebuilt when another chalice is used, so they describe the current dungeon, not a history. **Verified on this machine's saves:** every snapshot up to 01:06 on 1 Dec 2026 has zero chalice flags; the 01:53 snapshot (Pthumeru Root Chalice picked up) has 125 (types 1, 5, 7), and the 17:08 snapshot on 2 Dec, after the first dungeon was cleared (Central Pthumeru Chalice picked up), has 197. The engine tables call these flags out of scope and name none, and the dungeon tile scripts (`event/m29_*`) are not mapped to them, so the report counts events, item pickups and other flags and does not name steps, rooms or bosses. The dungeon's own lamps (Chamber of the Seal, Layer One, Layer One: Heart, up to Layer Four: Heart) are flags 72900200 to 72900208 in the template; the loaded instance keeps the same zone and bit in its type 7 block, read per slot as `layers` (checked: a Pthumeru Root run set bits 200 to 205, the later cleared dungeon 200 to 206). Type 9 groups are left out: their bits switch back off. Loot comes from the inventory difference between snapshots, which the combined report already prints.
+The store's pool has six chalice instance block groups after the 17 mapped maps (map indexes 17 to 22, areas 41 to 46). Slot 1 (area 41) is the one in use. Its flags belong to whichever dungeon is loaded and are rebuilt when another chalice is used, so they describe the current dungeon, not a history. Type 9 groups are left out of the counts: their bits switch back off.
+
+**Which dungeon is loaded.** The slot record is the slot's type 9 block; bit 96 holds the map id, big endian (`1d145a00` = m29_20_90_00). The record layout is from hazeyxd23/bloodborne_pc_windows_port `docs/party/chalice.md`, read as documentation. Checked on real saves: `1d0a5a00` during the Pthumeru Chalice run, `1d145a00` during the Central Pthumeru run.
+
+**Fixed dungeons.** Each of the ten has its own map `m29_BB_90_00`, whose treasure events name an `ItemLotParam` row. The row's `getItemFlagId` is only the base of a group (52901000, 52901200 to 52901500). The dungeon numbers the treasures of one group from that base in the order of their event ids in the map; the slot's type 5 bit is the last four digits of that number. The hundreds digit of the lot id is the layer, counted from 0, and lots of a layer the dungeon does not have are dropped. `tools/gen_chalice.py` writes the result to `db_bb/chalice_fixed.json`.
+
+**How the numbering was checked.** No source publishes it, so it was derived and tested on two full runs: all 15 and all 22 set bits fall on a treasure with none left over, and the item amounts match the inventory differences between snapshots. The per-layer item lists agree with the Fandom wiki on 1054 of 1125 items; the game files are used where they differ.
+
+**Layer bosses.** The boss of layer n is dead when type 1 bit 1800 + n - 1 of the slot is set. Layers 1 to 3 flip at the right snapshots on both runs; the event scripts reference 12901800 to 12901803, and the fourth is not yet seen set in a save. Boss names come from the wiki table.
+
+**Root chalices** assemble a random layout from map pieces, and the order their treasures are numbered in is not worked out. The report names the map and counts the flags.
+
+The dungeon's own lamps (Chamber of the Seal, Layer One, up to Layer Four: Heart) are flags 72900200 to 72900208 in the template; the loaded instance keeps the same zone and bit in its type 7 block.
 
 ## Item pickups (db_bb/pickups.json)
 
