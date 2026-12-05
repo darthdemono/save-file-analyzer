@@ -22,7 +22,9 @@ Name, level, the six stats, health, stamina, Blood Echoes, insight, play time, d
 
 Names are read from the game: `python3 tools/gamefiles.py names <game>/dvdroot_ps4/msg/engus db_bb` writes `db_bb/names.json` from your own install. Without it the report shows ids.
 
-Not read yet: map position, appearance, shortcuts, NPC steps and item pickups (the flag ids are known, their names are not). What is known and what is not is in `notes/format.md`, and what is left against sl2-analyzer is in `notes/roadmap.md`.
+For the ten fixed Chalice Dungeons the report names the loaded dungeon, which layer bosses are dead, and every treasure taken or still there (`python3 tools/gen_chalice.py <game>/dvdroot_ps4 <params dir> db_bb` rebuilds the table).
+
+Not read yet: map position, appearance, and the layout of root chalice dungeons. What is known and what is not is in `notes/format.md`, and what is left against sl2-analyzer is in `notes/roadmap.md`.
 
 ## Saves
 
