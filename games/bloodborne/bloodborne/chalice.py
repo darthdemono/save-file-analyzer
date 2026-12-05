@@ -1,9 +1,11 @@
 """Chalice dungeon progress, read from the event flag store (flags.py).
 The store keeps one block group per map in its table, and the six chalice instances (areas 41 to 46) sit after them at map indexes 17 to 22
 (notes/event_flags in the engine reverse-engineering: "areas 41..46 (chalice instances) -> 17..22"). The instance is reused: the flags
-belong to the dungeon loaded in that slot, and the game rebuilds them when another chalice is used. The engine's own tables do not name
-chalice flags ("out of scope"), so this counts flags set per type instead of naming steps. Type 9 groups are left out because they hold
-state that switches back off (checked against two real snapshots)."""
+belong to the dungeon loaded in that slot, and the game rebuilds them when another chalice is used.
+The slot's record (its type 9 block) holds the dungeon's map at bit 96. For the ten fixed dungeons (maps m29_BB_90_00)
+db_bb/chalice_fixed.json, generated from the game by tools/gen_chalice.py, names every treasure bit, and the layer boss of
+layer n is dead when type 1 bit 1800 + n - 1 is set. A root chalice builds its layout at random, so its bits are only counted.
+Type 9 groups are left out of the counts because they hold state that switches back off (checked against two real snapshots)."""
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -15,6 +17,38 @@ FIRST_INDEX = len(flags.MAPS)
 TABLE = Path(__file__).resolve().parent.parent / "db_bb" / "chalice_dungeons.json"
 SLOTS = 6
 TYPES = (1, 5, 6, 7)
+FIXED = TABLE.with_name("chalice_fixed.json")
+RECORD_MAP = 12  # byte offset of the map id (big endian) in the slot record
+BOSS_BIT = 1800
+
+
+@lru_cache(maxsize=1)
+def fixed() -> dict:
+    return json.loads(FIXED.read_text(encoding="utf-8"))["maps"] if FIXED.exists() else {}
+
+
+def _block(lay: Layout, slot: int, t: int, zone: int) -> int:
+    key = zone * 115 + 50 + 23 * flags.MAP_TYPES.index(t) + FIRST_INDEX + slot
+    return lay.aob + flags.POOL_AFTER_AOB + key * flags.BLOCK
+
+
+def _bit(data: bytes, lay: Layout, slot: int, t: int, flag: int) -> bool:
+    return bool(data[_block(lay, slot, t, flag // 1000) + (flag % 1000 >> 3)] & (0x80 >> (flag % 1000 & 7)))
+
+
+def _dungeon(data: bytes, lay: Layout, slot: int, table: dict) -> tuple[str, dict | None]:
+    """(the loaded map as hex, what the slot says about it when it is one of the fixed dungeons)."""
+    at = _block(lay, slot, 9, 0) + RECORD_MAP
+    key = data[at:at + 4].hex()
+    d = table.get(key)
+    if not d:
+        return key, None
+    taken, left = [], []
+    for t in d["treasures"]:
+        got = _bit(data, lay, slot, 5, t["flag"]) if t["slot"] else bool(flags.is_set(data, lay, t["flag"]))
+        (taken if got else left).append({"layer": t["layer"], "items": t["items"]})
+    bosses = [{"layer": n, "boss": name, "defeated": _bit(data, lay, slot, 1, BOSS_BIT + n - 1)} for n, name in enumerate(d["bosses"], 1)]
+    return key, {"chalice": d["chalice"], "bosses": bosses, "taken": taken, "left": left}
 
 
 def _layers(data: bytes, lay: Layout, slot: int, lamps: list[dict]) -> list[str]:
@@ -25,8 +59,9 @@ def _layers(data: bytes, lay: Layout, slot: int, lamps: list[dict]) -> list[str]
     return [x["name"] for x in lamps if x["flag"] // 1000 == 72900 and data[at + (x["flag"] % 1000 >> 3)] & (0x80 >> (x["flag"] % 1000 & 7))]
 
 
-def read(data: bytes, lay: Layout, lamps: list[dict] | None = None) -> dict:
+def read(data: bytes, lay: Layout, lamps: list[dict] | None = None, table: dict | None = None) -> dict:
     lamps = lanterns.table() if lamps is None else lamps
+    table = fixed() if table is None else table
     slots = []
     for i in range(SLOTS):
         counts = {}
@@ -39,7 +74,8 @@ def read(data: bytes, lay: Layout, lamps: list[dict] | None = None) -> dict:
             counts[f"type{t}"] = n
         total = sum(counts.values())
         if total:
-            slots.append({"area": 41 + i, "flagsSet": total, "byType": counts, "layers": _layers(data, lay, i, lamps)})
+            key, dungeon = _dungeon(data, lay, i, table)
+            slots.append({"area": 41 + i, "flagsSet": total, "byType": counts, "layers": _layers(data, lay, i, lamps), "map": key, "dungeon": dungeon})
     return {"slots": slots, "flagsSet": sum(s["flagsSet"] for s in slots)}
 
 
@@ -48,13 +84,13 @@ def dungeons() -> dict:
     return json.loads(TABLE.read_text(encoding="utf-8"))["dungeons"] if TABLE.exists() else {}
 
 
-def guide(held: list[str], table: dict | None = None) -> list[str]:
+def guide(held: list[str], table: dict | None = None, skip: set[str] = frozenset()) -> list[str]:
     """Layer bosses and loot of the fixed dungeons the held chalices open (Fandom wiki data, db_bb/chalice_dungeons.json)."""
     table = dungeons() if table is None else table
     out = []
     for name, d in table.items():
         mine = [c for c in d["chalices"] if c in held]
-        if not mine:
+        if not mine or skip & set(d["chalices"]):
             continue
         out += ["", f"#### {name} (opened by {', '.join(mine)})", ""]
         boss = {b["layer"]: b["boss"] for b in d["bosses"]}
@@ -67,3 +103,46 @@ def guide(held: list[str], table: dict | None = None) -> list[str]:
 def delta(a: dict | None, b: dict | None) -> int:
     """Chalice flags a later snapshot set that the earlier one did not have (negative when a different chalice was loaded)."""
     return (b or {}).get("flagsSet", 0) - (a or {}).get("flagsSet", 0)
+
+
+def _grouped(treasures: list[dict]) -> list[str]:
+    """One line per layer: "Molotov Cocktail x2, Ritual Blood (3) (2 chests)"."""
+    out = []
+    for layer in sorted({t["layer"] for t in treasures}):
+        names = [t["items"] for t in treasures if t["layer"] == layer]
+        out.append(f"  - {'Layer ' + str(layer) if layer else 'Layer not known'}: " + ", ".join(
+            n + (f" ({names.count(n)} places)" if names.count(n) > 1 else "") for n in dict.fromkeys(names)))
+    return out
+
+
+def lines(slot: dict) -> list[str]:
+    """The resolved part of one slot: bosses and treasures by name."""
+    d = slot.get("dungeon")
+    if not d:
+        return [f"- **Dungeon in slot m{slot['area']}:** map {slot['map']}, not one of the fixed dungeons (a root chalice builds a random layout), so its flags are counted only."]
+    total = len(d["taken"]) + len(d["left"])
+    out = [f"- **Dungeon in slot m{slot['area']}:** {d['chalice']} (fixed layout)",
+           "- **Layer bosses:** " + ", ".join(f"{b['layer']} {b['boss']} ({'defeated' if b['defeated'] else 'alive'})" for b in d["bosses"]),
+           f"- **Treasures taken:** {len(d['taken'])} of {total}"]
+    if d["left"]:
+        out += ["- **Still there:**"] + _grouped(d["left"])
+    if d["taken"]:
+        out += ["- **Taken:**"] + _grouped(d["taken"])
+    return out
+
+
+def taken(a: dict | None, b: dict | None) -> list[str]:
+    """Fixed dungeon treasures the later save took that the earlier one had not (all of them after a different dungeon was loaded)."""
+    before = {s["area"]: s for s in (a or {}).get("slots", [])}
+    out = []
+    for s in (b or {}).get("slots", []):
+        if not s.get("dungeon"):
+            continue
+        old = before.get(s["area"], {})
+        had = [t["items"] for t in (old.get("dungeon") or {}).get("taken", [])] if old.get("map") == s["map"] else []
+        for t in s["dungeon"]["taken"]:
+            if t["items"] in had:
+                had.remove(t["items"])
+            else:
+                out.append(t["items"])
+    return out

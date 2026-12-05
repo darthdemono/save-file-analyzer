@@ -94,6 +94,7 @@ def _step(a: dict, b: dict) -> dict:
         "lampsLit": [x for x in sb["lanterns"]["lit"] if x not in sa["lanterns"]["lit"]],
         "world": world.delta(sa.get("world"), sb.get("world")),
         "chalice": chalice.delta(sa.get("chalice"), sb.get("chalice")),
+        "chaliceTaken": chalice.taken(sa.get("chalice"), sb.get("chalice")),
         "pickups": pickups.taken(sa.get("pickups"), sb.get("pickups")),
         "restored": b["playtimeMs"] < a["playtimeMs"],
     }
@@ -227,6 +228,8 @@ def _step_lines(c: dict) -> list[str]:
         out.append("- Cutscenes seen: " + ", ".join(wd["cutscenes"]))
     if c["chalice"]:
         out.append(f"- Chalice dungeon flags {_signed(c['chalice'])}")
+    if c["chaliceTaken"]:
+        out.append("- Dungeon treasures taken: " + ", ".join(c["chaliceTaken"]))
     if c["pickups"]:
         out.append("- Item pickups taken: " + ", ".join(c["pickups"]))
     return out or ["- No change in the tracked values."]

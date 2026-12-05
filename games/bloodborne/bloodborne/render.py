@@ -79,21 +79,22 @@ def _pickups(s: dict) -> list[str]:
 
 
 def _chalice(s: dict) -> list[str]:
-    """Chalice dungeon progress: flags counted per type, and the chalices held. The engine tables do not name chalice flags."""
+    """Chalice dungeon progress: the loaded dungeon by name where its layout is fixed, flag counts, and the chalices held."""
     c = s.get("chalice")
     if c is None:
         return []
     held = sorted({g["name"] for grp in (s["inventory"], s["storage"], s["keyItems"]) for g in grp["goods"] if "Chalice" in (g.get("name") or "")})
     out = ["", f"### Chalice dungeons ({c['flagsSet']} event flags set in the chalice slot)", "",
-           "_The engine's tables do not name chalice flags, so progress is counted, not named. The flags belong to the dungeon loaded in the slot and are rebuilt when another chalice is used._", ""]
+           "_The flags belong to the dungeon loaded in the slot and are rebuilt when another chalice is used. Treasures and layer bosses are named from the game's own files for the fixed dungeons._", ""]
     for sl in c["slots"]:
         t = sl["byType"]
         out.append(f"- **Slot m{sl['area']}:** {sl['flagsSet']} flags (events {t['type1']}, item pickups {t['type5']}, type 6 {t['type6']}, type 7 {t['type7']})")
         out.append(f"- **Dungeon lamps lit (slot m{sl['area']}):** " + (", ".join(sl["layers"]) if sl["layers"] else "none"))
+        out += chalice.lines(sl)
     if not c["slots"]:
         out.append("No chalice dungeon entered yet: no chalice flag is set.")
     out.append("- **Chalices held:** " + (", ".join(held) if held else "none"))
-    out += chalice.guide(held)
+    out += chalice.guide(held, skip={sl["dungeon"]["chalice"] for sl in c["slots"] if sl["dungeon"]})
     return out
 
 
