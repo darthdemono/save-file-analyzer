@@ -2,7 +2,7 @@
 import { summarize, BloodborneError } from './reader.js'
 import { render } from './render.js'
 import { worldDelta } from './world.js'
-import { chaliceDelta } from './chalice.js'
+import { chaliceDelta, chaliceTaken } from './chalice.js'
 import { pickupsTaken } from './pickups.js'
 
 const STATS = ['vigor', 'endurance', 'strength', 'skill', 'bloodtinge', 'arcane']
@@ -57,6 +57,7 @@ function step(a, b) {
     lampsLit: sb.lanterns.lit.filter((x) => !sa.lanterns.lit.includes(x)),
     world: worldDelta(sa.world, sb.world),
     chalice: chaliceDelta(sa.chalice, sb.chalice),
+    chaliceTaken: chaliceTaken(sa.chalice, sb.chalice),
     pickups: pickupsTaken(sa.pickups, sb.pickups),
     restored: b.playtimeMs < a.playtimeMs,
   }
@@ -144,6 +145,7 @@ function stepLines(c) {
   if (wd.npc.length) out.push('- NPC states: ' + wd.npc.join(', '))
   if (wd.cutscenes.length) out.push('- Cutscenes seen: ' + wd.cutscenes.join(', '))
   if (c.chalice) out.push(`- Chalice dungeon flags ${signed(c.chalice)}`)
+  if (c.chaliceTaken.length) out.push('- Dungeon treasures taken: ' + c.chaliceTaken.join(', '))
   if (c.pickups.length) out.push('- Item pickups taken: ' + c.pickups.join(', '))
   return out.length ? out : ['- No change in the tracked values.']
 }
