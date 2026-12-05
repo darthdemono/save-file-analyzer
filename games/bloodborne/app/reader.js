@@ -176,7 +176,7 @@ export function summarize(bytes, name = '', db = {}) {
   out.lanterns = { known: lamps.length, lit: lamps.filter((x) => isSet(d, lay, x.flag)).map((x) => x.name) }
   const flags = BOSSES.map(([n, fl]) => [n, fl.every(([off, mask]) => (d[lay.aob + off] & mask) === mask)])
   out.world = readWorld(d, lay, db.world)
-  out.chalice = readChalice(d, lay, lamps)
+  out.chalice = readChalice(d, lay, lamps, db.chaliceFixed && db.chaliceFixed.maps)
   out.pickups = readPickups(d, lay, db.pickups)
   out.bosses = { tracked: BOSSES.length, defeated: flags.filter(([, dead]) => dead).map(([n]) => n) }
   out.integrity = {
