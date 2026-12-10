@@ -10,7 +10,7 @@ Each feature of `~/Code/sl2-analyzer`, and where Bloodborne stands. "Blocked" me
 | `--validate` ("does this save add up") | done | level rule, stat range, name, health |
 | Tests on real saves | done | level = stat sum - 50 on every snapshot |
 | Browser app + parity gate (`app/*.js`, `tools/parity.mjs`) | done | page, JS port of the reader, renderer and history; parity on 130 real saves; checked in headless Chromium at phone width |
-| Derived stats (HP, stamina, damage from attributes) | partial | health and stamina are read from the save; the formulas need the game's param tables |
+| Derived stats (HP, stamina, damage from attributes) | partial | health and stamina are read from the save and proved to be a function of vigor and endurance alone (test on real saves); damage and attack rating formulas still need the game's param tables |
 | Inventory, storage, key items | done | named from the game's own message files; equipped gear not yet |
 | Gems and runes, gem slots | done | shape, effects named from the game, which weapon or armor each is fitted to |
 | Equipped gear | done | worn weapons (stored order) and armor |
@@ -20,10 +20,10 @@ Each feature of `~/Code/sl2-analyzer`, and where Bloodborne stands. "Blocked" me
 | Chalice dungeons | fixed done, root partly | the ten fixed dungeons name layer bosses and every treasure from the game files (`db_bb/chalice_fixed.json`); root chalices (random layout) are counted per flag type |
 | Item pickups (1,287 flags) | ids known, names not | needs ItemLotParam rows |
 | Play time, deaths, NG cycle | done | play time also exposes restored saves in the history |
-| Map position | blocked | the editor reads coordinates by a pattern; not located here |
+| Map position | blocked | searched for float triples relative to the file start, the username and the aob marker on 76 snapshots: none; only the loaded map id is stored in a findable place |
 | Item names from the game's own files (`tools/gamefiles.py`) | done | goods, weapons, armor; origin names and gem effects still to do |
 | Progress inference with "a floor" wording | blocked | needs flags |
-| Timeline charts | not started | needs more than six numbers per snapshot to be worth drawing |
+| Timeline charts | done | two Mermaid line charts in the combined report (level, and bosses with lamps, against play time), identical in the Python and browser renderers |
 | Owner account check | not applicable | a PS4 save is bound to an account id, but the decrypted bbport files carry none |
 | Save editing (steam id swap, slot clearing) | not applicable | BB-Recover and BB-Save in the pwsh profile cover safe restore; writing stats is out of scope |
 
