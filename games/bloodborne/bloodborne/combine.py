@@ -250,6 +250,24 @@ def _mermaid(br: list[dict]) -> list[str]:
     return out + ["```"]
 
 
+def _tenths(ms: int) -> str:
+    t = (ms * 10 + 1_800_000) // 3_600_000   # hours to one decimal, half up, in integers so the browser port rounds the same way
+    return f"{t // 10}.{t % 10}"
+
+
+def _charts(pts: list[dict]) -> list[str]:
+    """Two Mermaid line charts over the collapsed snapshot rows: level, and bosses and lamps, against play time in hours."""
+    if len(pts) < 2:
+        return ["_Not enough snapshots to draw a chart._"]
+    x = ", ".join(_tenths(r["playtimeMs"]) for r in pts)
+    top = lambda vals: (max(vals) // 10 + 1) * 10   # noqa: E731
+    lv, bo, lp = [r["level"] for r in pts], [len(r["bosses"]) for r in pts], [r["lamps"] for r in pts]
+    return ["```mermaid", "xychart-beta", '    title "Level by play time (hours)"', f"    x-axis [{x}]", f'    y-axis "Level" 0 --> {top(lv)}',
+            f"    line [{', '.join(map(str, lv))}]", "```", "",
+            "```mermaid", "xychart-beta", '    title "Bosses defeated and lamps lit by play time (hours)"', f"    x-axis [{x}]",
+            f'    y-axis "Count" 0 --> {top(bo + lp)}', f"    line [{', '.join(map(str, bo))}]", f"    line [{', '.join(map(str, lp))}]", "```"]
+
+
 def render_history(h: dict) -> str:
     rows = h["snapshots"]
     out = ["# Bloodborne: Combined Playthrough Timeline", ""]
@@ -272,7 +290,7 @@ def render_history(h: dict) -> str:
     out += [f"_{forks} fork{'' if forks == 1 else 's'}._" if forks else "_No forks: one straight line._", ""] + _mermaid(h["branches"])
     out += ["", "## Snapshots", "", "_Runs of consecutive snapshots where nothing tracked moved are collapsed to one row (echoes swing with every death, so they do not count as movement)._", "",
             "| Play time | Time | Lv | Deaths | Echoes | Insight | Vig | End | Str | Skl | Blt | Arc | Bosses | Lamps | Gates | NPC flags |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
-    i = 0
+    i, pts = 0, []
     while i < len(rows):
         j = i
         while j + 1 < len(rows) and _key(rows[j + 1]) == _key(rows[i]):
@@ -280,7 +298,9 @@ def render_history(h: dict) -> str:
         r, st = rows[j], rows[j]["stats"]
         when = f"{rows[i]['playtime']} - {r['playtime']} ({j - i + 1} snapshots, no change)" if j > i else r["playtime"]
         out.append(f"| {when} | {r['time']} | {r['level']} | {r['deaths']} | {r['bloodEchoes']:,} | {r['insight']} | " + " | ".join(str(st[k]) for k in STATS) + f" | {len(r['bosses'])} | {r['lamps']} | {r['gates']} | {r['npcFlags']} |")
+        pts.append(r)
         i = j + 1
+    out += ["", "## Progress charts", ""] + _charts(pts)
     out += ["", "## Checks", ""]
     out += [f"- {n}" for n in h["notes"]] or ["- Stats and play time only grow across the snapshots: a straight line."]
     out += ["", "## Bosses: first appearance", ""]
