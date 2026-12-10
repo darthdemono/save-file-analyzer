@@ -164,6 +164,24 @@ function mermaid(br) {
   return out
 }
 
+const tenths = (ms) => {
+  const t = Math.floor((ms * 10 + 1800000) / 3600000) // hours to one decimal, half up, in integers like the Python side
+  return `${Math.floor(t / 10)}.${t % 10}`
+}
+
+function charts(pts) {
+  if (pts.length < 2) return ['_Not enough snapshots to draw a chart._']
+  const x = pts.map((r) => tenths(r.playtimeMs)).join(', ')
+  const top = (vals) => (Math.floor(Math.max(...vals) / 10) + 1) * 10
+  const lv = pts.map((r) => r.level)
+  const bo = pts.map((r) => r.bosses.length)
+  const lp = pts.map((r) => r.lamps)
+  return ['```mermaid', 'xychart-beta', '    title "Level by play time (hours)"', `    x-axis [${x}]`, `    y-axis "Level" 0 --> ${top(lv)}`,
+    `    line [${lv.join(', ')}]`, '```', '',
+    '```mermaid', 'xychart-beta', '    title "Bosses defeated and lamps lit by play time (hours)"', `    x-axis [${x}]`,
+    `    y-axis "Count" 0 --> ${top([...bo, ...lp])}`, `    line [${bo.join(', ')}]`, `    line [${lp.join(', ')}]`, '```']
+}
+
 export function renderHistory(h, db = {}) {
   const rows = h.snapshots
   const out = ['# Bloodborne: Combined Playthrough Timeline', '']
@@ -179,14 +197,17 @@ export function renderHistory(h, db = {}) {
   out.push(forks ? `_${forks} fork${forks === 1 ? '' : 's'}._` : '_No forks: one straight line._', '', ...mermaid(h.branches))
   out.push('', '## Snapshots', '', '_Runs of consecutive snapshots where nothing tracked moved are collapsed to one row (echoes swing with every death, so they do not count as movement)._', '',
     '| Play time | Time | Lv | Deaths | Echoes | Insight | Vig | End | Str | Skl | Blt | Arc | Bosses | Lamps | Gates | NPC flags |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|')
+  const pts = []
   for (let i = 0; i < rows.length;) {
     let j = i
     while (j + 1 < rows.length && moveKey(rows[j + 1]) === moveKey(rows[i])) j++
     const r = rows[j]
     const when = j > i ? `${rows[i].playtime} - ${r.playtime} (${j - i + 1} snapshots, no change)` : r.playtime
     out.push(`| ${when} | ${r.time} | ${r.level} | ${r.deaths} | ${fmt(r.bloodEchoes)} | ${r.insight} | ` + STATS.map((k) => r.stats[k]).join(' | ') + ` | ${r.bosses.length} | ${r.lamps} | ${r.gates} | ${r.npcFlags} |`)
+    pts.push(r)
     i = j + 1
   }
+  out.push('', '## Progress charts', '', ...charts(pts))
   out.push('', '## Checks', '')
   if (h.notes.length) out.push(...h.notes.map((n) => `- ${n}`))
   else out.push('- Stats and play time only grow across the snapshots: a straight line.')
