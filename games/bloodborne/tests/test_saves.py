@@ -246,6 +246,20 @@ class Chalice(unittest.TestCase):
         self.assertEqual(chalice.read(first, layout.find(first))["flagsSet"], 0)
 
 
+class Bosses(unittest.TestCase):
+    def test_a_defeated_boss_never_comes_back_across_real_snapshots(self):
+        if not SNAPSHOTS.exists():
+            self.skipTest("no snapshot folder")
+        seen: set = set()
+        for f in sorted(SNAPSHOTS.glob("BB_*/SPRJ0005/userdata0000")):
+            s = summarize(f)
+            if "bosses" not in s:
+                continue
+            dead = set(s["bosses"]["defeated"])
+            self.assertTrue(seen <= dead, f"{f.parent.parent.name} lost {sorted(seen - dead)}")
+            seen = dead
+
+
 class World(unittest.TestCase):
     def test_gate_npc_and_cutscene_flags_are_read_by_id(self):
         from bloodborne import flags, layout, world
