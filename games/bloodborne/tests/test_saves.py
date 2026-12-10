@@ -260,6 +260,26 @@ class Bosses(unittest.TestCase):
             seen = dead
 
 
+class Derived(unittest.TestCase):
+    def test_base_health_follows_vigor_and_base_stamina_follows_endurance_on_real_saves(self):
+        if not SNAPSHOTS.exists():
+            self.skipTest("no snapshot folder")
+        hp: dict = {}
+        sta: dict = {}
+        for f in sorted(SNAPSHOTS.glob("BB_*/SPRJ0005/userdata0000")):
+            c = summarize(f).get("character")
+            if not c:
+                continue
+            hp.setdefault(c["stats"]["vigor"], set()).add(c["health"]["base"])
+            sta.setdefault(c["stats"]["endurance"], set()).add(c["stamina"]["base"])
+        self.assertTrue(all(len(v) == 1 for v in hp.values()), hp)
+        self.assertTrue(all(len(v) == 1 for v in sta.values()), sta)
+        base = [next(iter(hp[k])) for k in sorted(hp)]
+        self.assertEqual(base, sorted(base))
+        base = [next(iter(sta[k])) for k in sorted(sta)]
+        self.assertEqual(base, sorted(base))
+
+
 class World(unittest.TestCase):
     def test_gate_npc_and_cutscene_flags_are_read_by_id(self):
         from bloodborne import flags, layout, world
