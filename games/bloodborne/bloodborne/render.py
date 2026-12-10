@@ -1,5 +1,7 @@
 """summary -> Markdown. Bold-label bullets and tables, no emoji, no em dashes."""
-from . import chalice, weapons
+from pathlib import Path
+
+from . import about, chalice, weapons
 
 
 
@@ -98,7 +100,7 @@ def _chalice(s: dict) -> list[str]:
     return out
 
 
-def render(s: dict) -> str:
+def render(s: dict, meta=None) -> str:
     out = [f"# Bloodborne save: {s['file']}", ""]
     if s["empty"]:
         return "\n".join(out + ["No character in this slot.", ""])
@@ -146,4 +148,5 @@ def render(s: dict) -> str:
     out += [""] + _section("Inventory", s["inventory"]) + _section("Storage", s["storage"]) + _section("Key items", s["keyItems"])
     i = s["integrity"]
     out += [f"- **Decoded:** {i['decodedBytes']:,} of {i['fileBytes']:,} bytes. {i['note']}.", ""]
+    out += about.block(["- **Game:** Bloodborne", "- **Character slots read:** 1", f"- **Save file:** {Path(s['file']).name} ({i['fileBytes']:,} bytes)", *about.where(s["file"])], meta)
     return "\n".join(out)

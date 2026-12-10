@@ -280,6 +280,20 @@ class Derived(unittest.TestCase):
         self.assertEqual(base, sorted(base))
 
 
+class About(unittest.TestCase):
+    def test_the_about_block_appears_only_when_metadata_is_given(self):
+        from bloodborne.about import parse_meta
+        from bloodborne.render import render
+        s = summarize(make_save())
+        self.assertNotIn("About this file", render(s))
+        meta = parse_meta(["dlc=A", "dlc=B", "OS=Nobara"])
+        self.assertEqual(meta["dlc"], ["A", "B"])
+        text = render(s, meta)
+        self.assertIn("About this file", text)
+        self.assertIn("**DLC:** A · B", text)
+        self.assertIn("**OS:** Nobara", text)
+
+
 class World(unittest.TestCase):
     def test_gate_npc_and_cutscene_flags_are_read_by_id(self):
         from bloodborne import flags, layout, world

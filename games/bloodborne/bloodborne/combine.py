@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from . import chalice, pickups, world
+from . import about, chalice, pickups, world
 from .bb import STATS, summarize
 from .container import BloodborneError
 from .render import render
@@ -268,7 +268,7 @@ def _charts(pts: list[dict]) -> list[str]:
             f'    y-axis "Count" 0 --> {top(bo + lp)}', f"    line [{', '.join(map(str, bo))}]", f"    line [{', '.join(map(str, lp))}]", "```"]
 
 
-def render_history(h: dict) -> str:
+def render_history(h: dict, meta=None) -> str:
     rows = h["snapshots"]
     out = ["# Bloodborne: Combined Playthrough Timeline", ""]
     if not rows:
@@ -316,4 +316,6 @@ def render_history(h: dict) -> str:
     out += [f"- **Empty slots passed over:** {h['emptySlots']}"]
     if h["skipped"]:
         out += ["", f"## Unreadable ({len(h['skipped'])})", ""] + [f"- {Path(p).parent.parent.name}/{Path(p).name}: {why}" for p, why in h["skipped"]]
+    newest = rows[-1]["path"] if rows else ""
+    out += about.block(["- **Game:** Bloodborne", f"- **Snapshots read:** {len(rows)} distinct, {h['emptySlots']} empty slots passed over", *about.where(newest)], meta)
     return "\n".join(out) + "\n"
