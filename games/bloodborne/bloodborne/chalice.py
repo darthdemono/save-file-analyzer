@@ -20,11 +20,26 @@ TYPES = (1, 5, 6, 7)
 FIXED = TABLE.with_name("chalice_fixed.json")
 RECORD_MAP = 12  # byte offset of the map id (big endian) in the slot record
 BOSS_BIT = 1800
+GLYPHS = TABLE.with_name("glyphs.json")
+HEADSTONE = 88328  # first altar slot's 125-byte record, from the inventory start (BB.Chalices.Reborn SaveFileReader)
+HEADSTONE_SIZE = 125
 
 
 @lru_cache(maxsize=1)
 def fixed() -> dict:
     return json.loads(FIXED.read_text(encoding="utf-8"))["maps"] if FIXED.exists() else {}
+
+
+@lru_cache(maxsize=1)
+def glyphs() -> dict:
+    return json.loads(GLYPHS.read_text(encoding="utf-8")) if GLYPHS.exists() else {}
+
+
+def _record(data: bytes, lay: Layout, slot: int, table: dict) -> tuple[str, str | None]:
+    """(the altar record's seed bytes 12 to 19 as hex, the glyph for them when db_bb/glyphs.json knows it)."""
+    at = lay.inventory + HEADSTONE + slot * HEADSTONE_SIZE
+    key = data[at + 12:at + 20].hex()
+    return key, table.get(key)
 
 
 def _block(lay: Layout, slot: int, t: int, zone: int) -> int:
@@ -59,9 +74,10 @@ def _layers(data: bytes, lay: Layout, slot: int, lamps: list[dict]) -> list[str]
     return [x["name"] for x in lamps if x["flag"] // 1000 == 72900 and data[at + (x["flag"] % 1000 >> 3)] & (0x80 >> (x["flag"] % 1000 & 7))]
 
 
-def read(data: bytes, lay: Layout, lamps: list[dict] | None = None, table: dict | None = None) -> dict:
+def read(data: bytes, lay: Layout, lamps: list[dict] | None = None, table: dict | None = None, glyph_table: dict | None = None) -> dict:
     lamps = lanterns.table() if lamps is None else lamps
     table = fixed() if table is None else table
+    glyph_table = glyphs() if glyph_table is None else glyph_table
     slots = []
     for i in range(SLOTS):
         counts = {}
@@ -75,7 +91,8 @@ def read(data: bytes, lay: Layout, lamps: list[dict] | None = None, table: dict 
         total = sum(counts.values())
         if total:
             key, dungeon = _dungeon(data, lay, i, table)
-            slots.append({"area": 41 + i, "flagsSet": total, "byType": counts, "layers": _layers(data, lay, i, lamps), "map": key, "dungeon": dungeon})
+            seed, glyph = _record(data, lay, i, glyph_table)
+            slots.append({"area": 41 + i, "flagsSet": total, "byType": counts, "layers": _layers(data, lay, i, lamps), "map": key, "dungeon": dungeon, "seed": seed, "glyph": glyph})
     return {"slots": slots, "flagsSet": sum(s["flagsSet"] for s in slots)}
 
 
@@ -118,8 +135,9 @@ def _grouped(treasures: list[dict]) -> list[str]:
 def lines(slot: dict) -> list[str]:
     """The resolved part of one slot: bosses and treasures by name."""
     d = slot.get("dungeon")
+    glyph = [f"- **Glyph in slot m{slot['area']}:** {slot['glyph']} (altar record {slot['seed']})"] if slot.get("glyph") else []
     if not d:
-        return [f"- **Dungeon in slot m{slot['area']}:** map {slot['map']}, not one of the fixed dungeons (a root chalice builds a random layout), so its flags are counted only."]
+        return [f"- **Dungeon in slot m{slot['area']}:** map {slot['map']}, not one of the fixed dungeons (a root chalice builds a random layout), so its flags are counted only."] + glyph
     total = len(d["taken"]) + len(d["left"])
     out = [f"- **Dungeon in slot m{slot['area']}:** {d['chalice']} (fixed layout)",
            "- **Layer bosses:** " + ", ".join(f"{b['layer']} {b['boss']} ({'defeated' if b['defeated'] else 'alive'})" for b in d["bosses"]),
@@ -128,7 +146,7 @@ def lines(slot: dict) -> list[str]:
         out += ["- **Still there:**"] + _grouped(d["left"])
     if d["taken"]:
         out += ["- **Taken:**"] + _grouped(d["taken"])
-    return out
+    return out + glyph
 
 
 def taken(a: dict | None, b: dict | None) -> list[str]:
