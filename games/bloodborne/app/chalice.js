@@ -2,7 +2,13 @@
 import { POOL_AFTER_AOB, BLOCK, MAPS, MAP_TYPES, isSet } from './flags.js'
 
 const TYPES = [1, 5, 6, 7]
-const RECORD_MAP = 12, BOSS_BIT = 1800
+const RECORD_MAP = 12, BOSS_BIT = 1800, HEADSTONE = 88328, HEADSTONE_SIZE = 125
+// [the altar record's seed bytes 12 to 19 as hex, the glyph db_bb/glyphs.json has for them]
+const recordIn = (d, lay, slot, table) => {
+  const at = lay.inventory + HEADSTONE + slot * HEADSTONE_SIZE
+  const key = [...d.slice(at + 12, at + 20)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  return [key, (table && table[key]) || null]
+}
 const block = (lay, slot, t, zone) => lay.aob + POOL_AFTER_AOB + (zone * 115 + 50 + 23 * MAP_TYPES.indexOf(t) + MAPS.length + slot) * BLOCK
 const bit = (d, lay, slot, t, flag) => !!(d[block(lay, slot, t, Math.floor(flag / 1000)) + ((flag % 1000) >> 3)] & (0x80 >> ((flag % 1000) & 7)))
 
@@ -25,7 +31,7 @@ const layers = (d, lay, slot, lamps) => {
   return lamps.filter((x) => Math.floor(x.flag / 1000) === 72900 && d[at + ((x.flag % 1000) >> 3)] & (0x80 >> ((x.flag % 1000) & 7))).map((x) => x.name)
 }
 
-export function readChalice(d, lay, lamps = [], table) {
+export function readChalice(d, lay, lamps = [], table, glyphTable) {
   const slots = []
   for (let i = 0; i < 6; i++) {
     const byType = {}
@@ -42,7 +48,8 @@ export function readChalice(d, lay, lamps = [], table) {
     }
     if (total) {
       const [map, dungeon] = dungeonIn(d, lay, i, table)
-      slots.push({ area: 41 + i, flagsSet: total, byType, layers: layers(d, lay, i, lamps), map, dungeon })
+      const [seed, glyph] = recordIn(d, lay, i, glyphTable)
+      slots.push({ area: 41 + i, flagsSet: total, byType, layers: layers(d, lay, i, lamps), map, dungeon, seed, glyph })
     }
   }
   return { slots, flagsSet: slots.reduce((a, s) => a + s.flagsSet, 0) }
@@ -74,13 +81,14 @@ function grouped(treasures) {
 
 function slotLines(sl) {
   const d = sl.dungeon
-  if (!d) return [`- **Dungeon in slot m${sl.area}:** map ${sl.map}, not one of the fixed dungeons (a root chalice builds a random layout), so its flags are counted only.`]
+  const glyph = sl.glyph ? [`- **Glyph in slot m${sl.area}:** ${sl.glyph} (altar record ${sl.seed})`] : []
+  if (!d) return [`- **Dungeon in slot m${sl.area}:** map ${sl.map}, not one of the fixed dungeons (a root chalice builds a random layout), so its flags are counted only.`, ...glyph]
   const out = [`- **Dungeon in slot m${sl.area}:** ${d.chalice} (fixed layout)`,
     '- **Layer bosses:** ' + d.bosses.map((b) => `${b.layer} ${b.boss} (${b.defeated ? 'defeated' : 'alive'})`).join(', '),
     `- **Treasures taken:** ${d.taken.length} of ${d.taken.length + d.left.length}`]
   if (d.left.length) out.push('- **Still there:**', ...grouped(d.left))
   if (d.taken.length) out.push('- **Taken:**', ...grouped(d.taken))
-  return out
+  return [...out, ...glyph]
 }
 
 export function chaliceTaken(a, b) {
