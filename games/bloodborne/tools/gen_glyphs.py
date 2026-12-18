@@ -23,6 +23,14 @@ def main(cat_path: str, out_dir: str) -> None:
     table.update(CONFIRMED)
     Path(out_dir, "glyphs.json").write_text(json.dumps(dict(sorted(table.items())), separators=(",", ":")) + "\n", encoding="utf-8")
     print(len(table), "glyphs")
+    lineups = {}  # glyph -> boss names in layer order, from the catalogue description before " -- "
+    for entries in cat.values():
+        for e in entries:
+            names = [x.strip() for x in e.get("desc", "").split(" -- ")[0].split(" | ") if x.strip()]
+            if e.get("glyph") and names:
+                lineups[e["glyph"]] = names
+    Path(out_dir, "glyph_bosses.json").write_text(json.dumps(dict(sorted(lineups.items())), separators=(",", ":")) + "\n", encoding="utf-8")
+    print(len(lineups), "boss lineups")
 
 
 if __name__ == "__main__":

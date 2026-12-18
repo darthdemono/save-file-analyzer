@@ -35,6 +35,32 @@ def glyphs() -> dict:
     return json.loads(GLYPHS.read_text(encoding="utf-8")) if GLYPHS.exists() else {}
 
 
+@lru_cache(maxsize=1)
+def lineups() -> dict:
+    """glyph -> boss names in layer order (db_bb/glyph_bosses.json, from the community catalogue)."""
+    p = GLYPHS.with_name("glyph_bosses.json")
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def _layer_dead(data: bytes, lay: Layout, slot: int) -> list[int]:
+    """Layers 1 to 4 whose boss flag (type 1, bit 1800 + layer - 1) is set in the slot's loaded dungeon."""
+    return [n for n in range(1, 5) if _bit(data, lay, slot, 1, BOSS_BIT + n - 1)]
+
+
+def kills(c: dict | None) -> list[dict]:
+    """Layer bosses one snapshot's slots show as defeated: [{label, layer, boss}] (boss None when the lineup is unknown)."""
+    out = []
+    for s in (c or {}).get("slots", []):
+        d = s.get("dungeon")
+        if d:
+            out += [{"label": d["chalice"] + " (fixed)", "layer": b["layer"], "boss": b["boss"]} for b in d["bosses"] if b["defeated"]]
+            continue
+        names = s.get("lineup") or []
+        label = ("glyph " + s["glyph"]) if s.get("glyph") else "unnamed dungeon " + s["map"]
+        out += [{"label": label, "layer": n, "boss": names[n - 1] if n <= len(names) else None} for n in s.get("layerDead", [])]
+    return out
+
+
 def _record(data: bytes, lay: Layout, slot: int, table: dict) -> tuple[str, str | None]:
     """(the altar record's seed bytes 12 to 19 as hex, the glyph for them when db_bb/glyphs.json knows it)."""
     at = lay.inventory + HEADSTONE + slot * HEADSTONE_SIZE
@@ -92,7 +118,8 @@ def read(data: bytes, lay: Layout, lamps: list[dict] | None = None, table: dict 
         if total:
             key, dungeon = _dungeon(data, lay, i, table)
             seed, glyph = _record(data, lay, i, glyph_table)
-            slots.append({"area": 41 + i, "flagsSet": total, "byType": counts, "layers": _layers(data, lay, i, lamps), "map": key, "dungeon": dungeon, "seed": seed, "glyph": glyph})
+            slots.append({"area": 41 + i, "flagsSet": total, "byType": counts, "layers": _layers(data, lay, i, lamps), "map": key, "dungeon": dungeon, "seed": seed, "glyph": glyph,
+                          "layerDead": _layer_dead(data, lay, i), "lineup": lineups().get(glyph) if glyph else None})
     return {"slots": slots, "flagsSet": sum(s["flagsSet"] for s in slots)}
 
 
@@ -137,7 +164,13 @@ def lines(slot: dict) -> list[str]:
     d = slot.get("dungeon")
     glyph = [f"- **Glyph in slot m{slot['area']}:** {slot['glyph']} (altar record {slot['seed']})"] if slot.get("glyph") else []
     if not d:
-        return [f"- **Dungeon in slot m{slot['area']}:** map {slot['map']}, not one of the fixed dungeons (a root chalice builds a random layout), so its flags are counted only."] + glyph
+        dead, names = slot.get("layerDead") or [], slot.get("lineup") or []
+        head = [f"- **Dungeon in slot m{slot['area']}:** map {slot['map']}, not one of the fixed dungeons (a root chalice builds a random layout), so its treasures are counted only."]
+        if names:
+            head.append("- **Layer bosses in the glyph's lineup:** " + ", ".join(f"{n} {b}" + (" (defeated)" if n in dead else " (alive)") for n, b in enumerate(names, 1)))
+        elif dead:
+            head.append("- **Layer boss flags set in this dungeon:** layers " + ", ".join(map(str, dead)) + " (the glyph's boss names are not in the catalogue)")
+        return head + glyph
     total = len(d["taken"]) + len(d["left"])
     out = [f"- **Dungeon in slot m{slot['area']}:** {d['chalice']} (fixed layout)",
            "- **Layer bosses:** " + ", ".join(f"{b['layer']} {b['boss']} ({'defeated' if b['defeated'] else 'alive'})" for b in d["bosses"]),

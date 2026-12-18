@@ -147,7 +147,7 @@ def history(paths) -> dict:
         seen[digest] = {"time": stamp(f).isoformat(timespec="seconds"), "path": str(f), "copies": 1, "playtimeMs": s["header"]["playtimeMs"],
                         "playtime": s["header"]["playtime"], **s["character"], "bosses": s["bosses"]["defeated"], "lamps": len(s["lanterns"]["lit"]),
                         "gates": (s.get("world") or {}).get("gates", {}).get("open", 0), "npcFlags": (s.get("world") or {}).get("npc", {}).get("flagsSet", 0),
-                        "chalice": (s.get("chalice") or {}).get("flagsSet", 0), "pickups": (s.get("pickups") or {}).get("found", 0), "_s": s}
+                        "chalice": (s.get("chalice") or {}).get("flagsSet", 0), "pickups": (s.get("pickups") or {}).get("found", 0), "kills": chalice.kills(s.get("chalice")), "_s": s}
         rows.append(seen[digest])
     rows.sort(key=lambda r: (r["time"], r["playtimeMs"]))
     notes, steps = [], []
@@ -175,12 +175,17 @@ def history(paths) -> dict:
         for x in r["_s"]["lanterns"]["lit"]:
             lamp_seen.setdefault(x, r["time"])
     chalice_seen = [{"time": b["time"], "flagsSet": b["chalice"], "added": b["chalice"] - a["chalice"]} for a, b in zip(rows, rows[1:]) if b["chalice"] > a["chalice"]]
+    kill_seen: dict[tuple, dict] = {}
+    for r in rows:
+        for k in r["kills"]:
+            kill_seen.setdefault((k["label"], k["layer"]), {**k, "firstSeenDefeated": r["time"]})
     latest = rows[-1]["_s"] if rows else None
     for r in rows:
         r.pop("_s")
+        r.pop("kills")
     return {"snapshots": rows, "emptySlots": empty, "branches": branches, "skipped": skipped, "notes": notes, "changes": steps,
             "bossTimeline": [{"boss": b, "firstSeenDefeated": t} for b, t in first_seen.items()],
-            "lampTimeline": [{"lamp": n, "firstSeenLit": t} for n, t in lamp_seen.items()], "chaliceTimeline": chalice_seen, "latest": latest}
+            "lampTimeline": [{"lamp": n, "firstSeenLit": t} for n, t in lamp_seen.items()], "chaliceTimeline": chalice_seen, "chaliceKills": list(kill_seen.values()), "latest": latest}
 
 
 def _signed(n: int) -> str:
@@ -268,6 +273,14 @@ def _charts(pts: list[dict]) -> list[str]:
             f'    y-axis "Count" 0 --> {top(bo + lp)}', f"    line [{', '.join(map(str, bo))}]", f"    line [{', '.join(map(str, lp))}]", "```"]
 
 
+def _kill_lines(h: dict) -> list[str]:
+    """Chalice layer bosses any snapshot shows as defeated ."""
+    out = ["", "## Chalice bosses seen defeated", "",
+           "_A chalice dungeon keeps its boss flags only while it is loaded in an altar slot, so a kill shows here only when a snapshot was taken with that dungeon loaded. Glyph dungeons are named from the community catalogue when it knows the glyph; the boss flags are assumed to work as in the fixed dungeons._", ""]
+    out += [f"- {k['label']}, layer {k['layer']}: {k['boss'] or 'boss name not known'} (first seen defeated in the snapshot of {k['firstSeenDefeated']})" for k in h["chaliceKills"]]
+    return out if h["chaliceKills"] else out + ["No chalice boss shows as defeated in any snapshot."]
+
+
 def render_history(h: dict, meta=None) -> str:
     rows = h["snapshots"]
     out = ["# Bloodborne: Combined Playthrough Timeline", ""]
@@ -309,6 +322,7 @@ def render_history(h: dict, meta=None) -> str:
     out += [f"- {l['lamp']}: first seen lit in the snapshot of {l['firstSeenLit']}" for l in h["lampTimeline"]] or ["No lamp lit in any snapshot."]
     out += ["", "## Chalice dungeons: flags set per snapshot", ""]
     out += [f"- {c['time']}: {c['flagsSet']} chalice flags set ({_signed(c['added'])})" for c in h["chaliceTimeline"]] or ["No chalice dungeon flag set in any snapshot."]
+    out += _kill_lines(h)
     if h["changes"]:
         out += ["", "## Between snapshots", ""]
         for c in h["changes"]:
