@@ -8,7 +8,7 @@ from bloodborne.bb import _label
 from bloodborne.combine import history, stamp
 from bloodborne.container import MAGIC, SIZE
 
-SNAPSHOTS = Path("/mnt/nobara-data/Backup/user/bb-snapshots")
+SNAPSHOTS = Path("/mnt/nobara-data/Backup/user/Bloodborne/snapshots")
 
 
 USER = 40000
