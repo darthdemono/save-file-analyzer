@@ -22,7 +22,7 @@ Name, level, the six stats, health, stamina, Blood Echoes, insight, play time, d
 
 Names are read from the game: `python3 tools/gamefiles.py names <game>/dvdroot_ps4/msg/engus db_bb` writes `db_bb/names.json` from your own install. Without it the report shows ids.
 
-For the ten fixed Chalice Dungeons the report names the loaded dungeon, which layer bosses are dead, and every treasure taken or still there (`python3 tools/gen_chalice.py <game>/dvdroot_ps4 <params dir> db_bb` rebuilds the table).
+For the ten fixed Chalice Dungeons the report names the loaded dungeon, which layer bosses are dead, and every treasure taken or still there (`python3 tools/gen_chalice.py <game>/dvdroot_ps4 <params dir> db_bb` rebuilds the table). The loaded dungeon's layer boss flags are read for glyph dungeons too: the glyph's boss lineup comes from `db_bb/glyph_bosses.json` (`python3 tools/gen_glyphs.py <catalogue.json> db_bb`), and the combined history ends with a "Chalice bosses seen defeated" section. A kill shows only when a snapshot was taken while that dungeon was loaded in an altar slot, because the game rebuilds the slot's flags when another chalice is used.
 
 Not read yet: map position, appearance, and the layout of root chalice dungeons. What is known and what is not is in `notes/format.md`, and what is left against sl2-analyzer is in `notes/roadmap.md`.
 

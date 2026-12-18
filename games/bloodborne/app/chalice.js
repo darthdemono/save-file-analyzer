@@ -23,6 +23,8 @@ function dungeonIn(d, lay, slot, table) {
   const bosses = m.bosses.map((boss, i) => ({ layer: i + 1, boss, defeated: bit(d, lay, slot, 1, BOSS_BIT + i) }))
   return [key, { chalice: m.chalice, bosses, taken, left }]
 }
+// Layers 1 to 4 whose boss flag (type 1, bit 1800 + layer - 1) is set in the slot's loaded dungeon.
+const layerDeadIn = (d, lay, slot) => [1, 2, 3, 4].filter((n) => bit(d, lay, slot, 1, BOSS_BIT + n - 1))
 const bits = (n) => { let c = 0; for (; n; n &= n - 1) c++; return c }
 
 // Dungeon lamps (flag 7290020n, map 29) live in the instance's own type 7 block at the same zone and bit.
@@ -31,7 +33,7 @@ const layers = (d, lay, slot, lamps) => {
   return lamps.filter((x) => Math.floor(x.flag / 1000) === 72900 && d[at + ((x.flag % 1000) >> 3)] & (0x80 >> ((x.flag % 1000) & 7))).map((x) => x.name)
 }
 
-export function readChalice(d, lay, lamps = [], table, glyphTable) {
+export function readChalice(d, lay, lamps = [], table, glyphTable, lineupTable) {
   const slots = []
   for (let i = 0; i < 6; i++) {
     const byType = {}
@@ -49,7 +51,7 @@ export function readChalice(d, lay, lamps = [], table, glyphTable) {
     if (total) {
       const [map, dungeon] = dungeonIn(d, lay, i, table)
       const [seed, glyph] = recordIn(d, lay, i, glyphTable)
-      slots.push({ area: 41 + i, flagsSet: total, byType, layers: layers(d, lay, i, lamps), map, dungeon, seed, glyph })
+      slots.push({ area: 41 + i, flagsSet: total, byType, layers: layers(d, lay, i, lamps), map, dungeon, seed, glyph, layerDead: layerDeadIn(d, lay, i), lineup: (glyph && lineupTable && lineupTable[glyph]) || null })
     }
   }
   return { slots, flagsSet: slots.reduce((a, s) => a + s.flagsSet, 0) }
@@ -82,7 +84,13 @@ function grouped(treasures) {
 function slotLines(sl) {
   const d = sl.dungeon
   const glyph = sl.glyph ? [`- **Glyph in slot m${sl.area}:** ${sl.glyph} (altar record ${sl.seed})`] : []
-  if (!d) return [`- **Dungeon in slot m${sl.area}:** map ${sl.map}, not one of the fixed dungeons (a root chalice builds a random layout), so its flags are counted only.`, ...glyph]
+  if (!d) {
+    const dead = sl.layerDead || [], names = sl.lineup || []
+    const head = [`- **Dungeon in slot m${sl.area}:** map ${sl.map}, not one of the fixed dungeons (a root chalice builds a random layout), so its treasures are counted only.`]
+    if (names.length) head.push("- **Layer bosses in the glyph's lineup:** " + names.map((b, i) => `${i + 1} ${b}` + (dead.includes(i + 1) ? ' (defeated)' : ' (alive)')).join(', '))
+    else if (dead.length) head.push('- **Layer boss flags set in this dungeon:** layers ' + dead.join(', ') + " (the glyph's boss names are not in the catalogue)")
+    return [...head, ...glyph]
+  }
   const out = [`- **Dungeon in slot m${sl.area}:** ${d.chalice} (fixed layout)`,
     '- **Layer bosses:** ' + d.bosses.map((b) => `${b.layer} ${b.boss} (${b.defeated ? 'defeated' : 'alive'})`).join(', '),
     `- **Treasures taken:** ${d.taken.length} of ${d.taken.length + d.left.length}`]
@@ -103,6 +111,21 @@ export function chaliceTaken(a, b) {
       if (i >= 0) had.splice(i, 1)
       else out.push(t.items)
     }
+  }
+  return out
+}
+
+// Layer bosses one snapshot's slots show as defeated: [{ label, layer, boss }] (boss null when the lineup is unknown).
+export function chaliceKills(c) {
+  const out = []
+  for (const s of (c && c.slots) || []) {
+    if (s.dungeon) {
+      for (const b of s.dungeon.bosses) if (b.defeated) out.push({ label: s.dungeon.chalice + ' (fixed)', layer: b.layer, boss: b.boss })
+      continue
+    }
+    const names = s.lineup || []
+    const label = s.glyph ? 'glyph ' + s.glyph : 'unnamed dungeon ' + s.map
+    for (const n of s.layerDead || []) out.push({ label, layer: n, boss: n <= names.length ? names[n - 1] : null })
   }
   return out
 }
