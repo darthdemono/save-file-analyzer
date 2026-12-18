@@ -2,7 +2,7 @@
 import { summarize, BloodborneError } from './reader.js'
 import { render } from './render.js'
 import { worldDelta } from './world.js'
-import { chaliceDelta, chaliceTaken } from './chalice.js'
+import { chaliceDelta, chaliceKills, chaliceTaken } from './chalice.js'
 import { pickupsTaken } from './pickups.js'
 
 const STATS = ['vigor', 'endurance', 'strength', 'skill', 'bloodtinge', 'arcane']
@@ -95,7 +95,7 @@ export async function history(files, db, sha1) {
     if (s.empty) { empty++; continue }
     const digest = await sha1(f.bytes)
     if (seen.has(digest)) { seen.get(digest).copies++; continue }
-    const row = { time: f.t, path: f.path, copies: 1, playtimeMs: s.header.playtimeMs, playtime: s.header.playtime, ...s.character, bosses: s.bosses.defeated, lamps: s.lanterns.lit.length, gates: s.world ? s.world.gates.open : 0, npcFlags: s.world ? s.world.npc.flagsSet : 0, chalice: s.chalice ? s.chalice.flagsSet : 0, pickups: s.pickups ? s.pickups.found : 0, _s: s }
+    const row = { time: f.t, path: f.path, copies: 1, playtimeMs: s.header.playtimeMs, playtime: s.header.playtime, ...s.character, bosses: s.bosses.defeated, lamps: s.lanterns.lit.length, gates: s.world ? s.world.gates.open : 0, npcFlags: s.world ? s.world.npc.flagsSet : 0, chalice: s.chalice ? s.chalice.flagsSet : 0, pickups: s.pickups ? s.pickups.found : 0, kills: chaliceKills(s.chalice), _s: s }
     seen.set(digest, row)
     rows.push(row)
   }
@@ -118,10 +118,12 @@ export async function history(files, db, sha1) {
   for (const r of rows) for (const x of r._s.lanterns.lit) if (!lampSeen.has(x)) lampSeen.set(x, r.time)
   const chaliceSeen = []
   for (let i = 1; i < rows.length; i++) if (rows[i].chalice > rows[i - 1].chalice) chaliceSeen.push({ time: rows[i].time, flagsSet: rows[i].chalice, added: rows[i].chalice - rows[i - 1].chalice })
+  const killSeen = new Map()
+  for (const r of rows) for (const k of r.kills) { const key = JSON.stringify([k.label, k.layer]); if (!killSeen.has(key)) killSeen.set(key, { ...k, firstSeenDefeated: r.time }) }
   const latest = rows.length ? rows[rows.length - 1]._s : null
-  for (const r of rows) delete r._s
+  for (const r of rows) { delete r._s; delete r.kills }
   return { snapshots: rows, emptySlots: empty, branches, skipped, notes, changes: steps, bossTimeline: [...firstSeen].map(([boss, t]) => ({ boss, firstSeenDefeated: t })),
-    lampTimeline: [...lampSeen].map(([lamp, t]) => ({ lamp, firstSeenLit: t })), chaliceTimeline: chaliceSeen, latest }
+    lampTimeline: [...lampSeen].map(([lamp, t]) => ({ lamp, firstSeenLit: t })), chaliceTimeline: chaliceSeen, chaliceKills: [...killSeen.values()], latest }
 }
 
 function stepLines(c) {
@@ -220,6 +222,9 @@ export function renderHistory(h, db = {}) {
   out.push('', '## Chalice dungeons: flags set per snapshot', '')
   if (h.chaliceTimeline.length) out.push(...h.chaliceTimeline.map((c) => `- ${c.time}: ${c.flagsSet} chalice flags set (${signed(c.added)})`))
   else out.push('No chalice dungeon flag set in any snapshot.')
+  out.push('', '## Chalice bosses seen defeated', '', '_A chalice dungeon keeps its boss flags only while it is loaded in an altar slot, so a kill shows here only when a snapshot was taken with that dungeon loaded. Glyph dungeons are named from the community catalogue when it knows the glyph; the boss flags are assumed to work as in the fixed dungeons._', '')
+  if (h.chaliceKills.length) out.push(...h.chaliceKills.map((k) => `- ${k.label}, layer ${k.layer}: ${k.boss || 'boss name not known'} (first seen defeated in the snapshot of ${k.firstSeenDefeated})`))
+  else out.push('No chalice boss shows as defeated in any snapshot.')
   if (h.changes.length) {
     out.push('', '## Between snapshots', '')
     for (const c of h.changes) out.push(`### ${c.time} (${c.playMs >= 0 ? '+' : '-'}${hms(Math.abs(c.playMs))} played since the previous snapshot)`, '', ...stepLines(c), '')
