@@ -53,3 +53,11 @@ pops 3160 (workforce 2FD5, dependents 573A, profession 00E1, state 2819, wealth 
 buildings 337C (state 01B7, level 3A52, production methods 5925), interest groups 30A6 (clout 4F3A, approval 52DD),
 country series 3F16 GDP, 2939 prestige, 4F2F standard of living, 2FA7 literacy (inferred), one value a week.
 Checks used: pop sum against the country population totals, pop averages against the recorded series.
+
+## Subnautica 2 world (.sav slot)
+
+The slot is GVAS; its byte arrays hold Unreal compressed archives (tag C1 83 2A 9E, Oodle Kraken, unpacked with the
+optional pyooz package). Each document starts with a 4-byte length, then a control byte, then tagged properties.
+World documents have SaveData (GUID to buffer) and Records (actor class and the GUIDs of its saved components);
+joining them gives the class that owns every buffer. The slot keeps more than one world; the one with the latest
+LastModified is read. Positions are centimetres, so depth is -Z / 100.
