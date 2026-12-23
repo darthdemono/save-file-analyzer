@@ -4,7 +4,7 @@ Reading a save takes a few seconds, so results are cached under ~/.cache/save-fi
 import hashlib, json, os, re, zipfile
 from pathlib import Path
 
-from lib import paradox as P
+from lib import eu4_timeline, paradox as P
 from lib.common import SaveError, bullets, table
 
 
@@ -24,7 +24,7 @@ _TAIL = "Paradox Interactive/Europa Universalis IV*/save games"
 ROOTS = (f"~/.local/share/{_TAIL}", f"~/Documents/{_TAIL}", f"/mnt/*/Documents/{_TAIL}", f"/mnt/*/Backup/Documents/{_TAIL}")
 CACHE = Path(os.path.expanduser("~/.cache/save-file-analyzer/eu4"))
 TOKENS = Path(__file__).resolve().parent.parent / "db" / "eu4_tokens.json"
-VERSION = 2
+VERSION = 3
 _names = None
 TAG = re.compile(r"^(---|[A-Z][A-Z0-9]{2})$")
 
@@ -157,31 +157,6 @@ def _units(doc, block, unit):
     return out
 
 
-def _wars(doc, root, player):
-    out = []
-    for k, v in root:
-        if str(k) not in ("active_war", "previous_war") or not isinstance(v, P.Block):
-            continue
-        war, sides = {}, {"attackers": [], "defenders": []}
-        for key, x in doc.items(v):
-            key = str(key)
-            if key in sides:
-                sides[key] += values(doc, x) if isinstance(x, P.Block) else [plain(doc, x)]
-            else:
-                war.setdefault(key, x)
-        history = _history(doc, war.get("history"))
-        dates = sorted((stamp for stamp, _, _ in history), key=lambda s: [int(p) for p in s.split(".")])
-        joined = [x for _, what, x in history if what in ("add_attacker", "add_defender")]
-        if player not in sides["attackers"] + sides["defenders"] + joined:
-            continue
-        out.append({"name": plain(doc, war.get("name", "")), "active": str(k) == "active_war",
-                    "side": "attacker" if player in sides["attackers"] or ("add_attacker", player) in [(w, x) for _, w, x in history] else "defender",
-                    "from": dates[0] if dates else "", "to": "" if str(k) == "active_war" else (dates[-1] if dates else ""),
-                    "attackers": sides["attackers"] or [x for _, w, x in history if w == "add_attacker"],
-                    "defenders": sides["defenders"] or [x for _, w, x in history if w == "add_defender"]})
-    return out
-
-
 def _development(doc, d):
     return num(plain(doc, d.get("development", d.get("realm_development", d.get("raw_development")))))
 
@@ -233,7 +208,8 @@ def _extract(path):
     m["armies"], m["navies"] = _units(game, block, "regiment"), _units(game, block, "ship")
     m["rivals"] = [plain(game, dct(game, v).get("country")) for k, v in game.items(block) if str(k) == "rival"]
     m["missions"] = values(game, d.get("completed_missions"))
-    m["wars"] = _wars(game, root, player)
+    m["timeline"] = eu4_timeline.extract(game, root, top, block, player, str(date))
+    m["wars"] = m["timeline"]["wars"]
     provinces = []
     for k, v in game.items(top["provinces"]) if isinstance(top.get("provinces"), P.Block) else []:
         p = dct(game, v)
@@ -285,6 +261,7 @@ def md(m):
                   ("Prestige", s["prestige"]), ("Technology adm/dip/mil", s["tech"]), ("Score place", s["rank"]),
                   ("Religion", s["religion"]), ("Government", m["government"]), ("Monarch points adm/dip/mil", ", ".join(map(str, m["powers"]))),
                   ("Countries alive", m["alive"]), ("Multiplayer", m["multiplayer"])])
+    L += eu4_timeline.md(m["timeline"], m["ledger"], words)
     if m["reforms"]:
         L += ["## Government reforms", "", ", ".join(map(str, m["reforms"])), ""]
     L += [f"## Idea groups ({len(m['ideas'])})", ""] + table(["Group", "Ideas unlocked"], wcol(m["ideas"], 0))
@@ -300,16 +277,10 @@ def md(m):
         L += table([title.capitalize(), "Provinces", "Development"], [(words(k), n, round(d, 1)) for k, (n, d) in sorted(groups.items(), key=lambda kv: -kv[1][1])])
     L += [f"## Armies ({len(m['armies'])})", ""] + table(["Army", "Regiments", "Types"], wcol(m["armies"], 2))
     L += [f"## Navies ({len(m['navies'])})", ""] + table(["Navy", "Ships", "Types"], wcol(m["navies"], 2))
-    L += [f"## Wars involving {m['player']} ({len(m['wars'])})", ""]
-    L += table(["War", "Side", "From", "To", "Attackers", "Defenders"],
-               [(w["name"], w["side"], w["from"], "ongoing" if w["active"] else w["to"], ", ".join(map(str, w["attackers"])), ", ".join(map(str, w["defenders"]))) for w in m["wars"]])
     if m["rivals"]:
         L += ["## Rivals", "", ", ".join(map(str, m["rivals"])), ""]
     if m["missions"]:
         L += [f"## Missions completed ({len(m['missions'])})", "", ", ".join(map(str, m["missions"])), ""]
-    if m["ledger"]:
-        L += ["## Ledger (categories in the game's order)", ""]
-        L += table(["Line", "Values", "Sum"], [(k, ", ".join(str(x) for x in v), round(sum(num(x) for x in v), 2)) for k, v in m["ledger"].items()])
     L += [f"## Country history ({len(m['history'])})", ""] + table(["Date", "Event", "Detail"], m["history"])
     L += ["## Largest countries in the world", ""]
     L += table(["Country", "Development", "Income", "Treasury", "Prestige", "Tech", "Religion"],
