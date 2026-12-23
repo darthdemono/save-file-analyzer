@@ -61,3 +61,11 @@ optional pyooz package). Each document starts with a 4-byte length, then a contr
 World documents have SaveData (GUID to buffer) and Records (actor class and the GUIDs of its saved components);
 joining them gives the class that owns every buffer. The slot keeps more than one world; the one with the latest
 LastModified is read. Positions are centimetres, so depth is -Z / 100.
+
+## League of Legends `.rofl`
+
+Starts `RIOT` then `02 00`. Byte 14 is the length of the game version string that follows. The play-by-play chunks are compressed and not read. Near the end sits a JSON object with `gameLength` (milliseconds) and `statsJson`, itself a JSON string holding one object per player with about 340 string values. Bots have an empty `PUUID` and `SUMMONER_ID` -1. Worked out from the owner's own replays, patches 16.4 and 16.5.
+
+## Among Us and Far Cry 3
+
+Plain JSON (`settings.amogus`) and XML (`GamerProfile.xml`, `TutorialProfile.xml`). The host option blocks in Among Us are base64 binary and are not decoded.

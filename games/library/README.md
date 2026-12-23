@@ -31,8 +31,13 @@ Python 3.14 standard library, plus `cryptography` for Terraria characters and Ph
 | Tomb Raider (2013) | `tombraider` | `saveN.dat`, `lastcamp.dat` | Completion, play time, area, weapons and ammunition, the 40 weapon upgrades, rope ascender, story objectives passed | Skills, relics, documents, GPS caches, challenges, tombs, camps; objective names |
 | Phasmophobia | `phasmophobia` | `SaveFile.txt` | Level, money, statistics, ghosts, equipment, loadouts | Map names (numbers only); other players' names are left out on purpose |
 | Mass Effect Legendary Edition | `masseffect` | `GamerProfile.pcsav` | Mass Effect 1 local profile | Career saves: none were available |
+| League of Legends | `leagueoflegends` | `.rofl` replays | Results, champions, KDA, farm, gold, damage, vision, builds, runes, pings, records, every scoreboard. Other players by champion only | The play-by-play in the replay, queue and map |
+| Among Us | `amongus` | `settings.amogus` | Every setting | Levels, statistics and cosmetics are on the game's servers |
+| Far Cry 3 | `farcry3` | `GamerProfile.xml` | Settings and tutorial lessons; account entries are left out | Campaign saves: none were available |
 
 ## Name tables
+
+`python3 tools/lol_names.py [version]` downloads champion, item, spell and rune names from Riot's Data Dragon into `db/lol.json`, which is not committed; without it League items show as numbers.
 
 `db/` holds tables the readers need, each built by a script in `tools/`. `eu4_tokens.json`, `frostpunk_names.json` and `factorio.json` come out of your own saves and install, so they are not committed; the readers work without them. `python3 tools/factorio_names.py <Factorio>/data <mod zips folder>` builds the Factorio one.
 
