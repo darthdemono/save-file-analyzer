@@ -186,7 +186,10 @@ def run_section(run, rows, firsts):
 
 def combined(reader, paths):
     """One document over many saves: per run, what changed, charts, a journey, progression and first appearances.
-    reader.row(model) -> (run name, {column: value}); reader.seen(model) -> {category: names}."""
+    reader.row(model) -> (run name, {column: value}); reader.seen(model) -> {category: names}.
+    A reader whose files are separate matches rather than one save over time brings its own history(paths)."""
+    if hasattr(reader, "history"):
+        return reader.history(paths)
     runs, firsts, failed, newest = {}, {}, [], None
     for path in paths:
         try:
