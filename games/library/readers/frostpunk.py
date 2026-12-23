@@ -84,7 +84,10 @@ def city_md(m):
 def md(m):
     if m.get("profile"):
         return profile_md(m)
-    L = [f"# Frostpunk: {m['city']}, day {m['day']}", "", f"_Source: `{m['file']}`_", ""]
+    L = [f"# Frostpunk: {m['city']}, day {m['day']}", "", f"_Source: `{m['file']}`_", "", "## At a glance", ""]
+    L += bullets([("Citizens", m["citizens"]), ("Deaths", m["deaths"]), ("Average hope (0 to 1)", m["hope"]),
+                  ("Average discontent (0 to 1)", m["discontent"]), ("Research done", len(m["researched"])), ("Laws in force", len(m["laws"]))])
+    L += ["## City", ""]
     L += bullets([("Scenario", m["scenario"]), ("City time", m["now"]), ("Saved", m["written"]), ("Save name", m["save"]),
                   ("Game version", m["version"]), ("Temperature", f"{m['temperature']} °C"), ("Weather", m["weatherNow"]),
                   ("Ironman", "yes" if m["ironman"] else "no")])

@@ -42,8 +42,21 @@ def _player(p):
     return L + [f"### Advancements completed ({len(p['advancements'])})", ""] + table(["Advancement", "Completed"], p["advancements"])
 
 
+def glance(m):
+    def total(key):
+        return sum(p["stats"].get("custom", {}).get(key, 0) for p in m["players"])
+
+    seconds = (total("play_time") + total("play_one_minute")) / 20
+    return ["## At a glance", ""] + bullets([
+        ("Players", ", ".join(p["name"] for p in m["players"])), ("Play time, all players", duration(seconds)),
+        ("In-game days", m["days"]), ("Chunks generated", sum(m["chunks"].values())),
+        ("Advancements completed", sum(len(p["advancements"]) for p in m["players"])), ("Deaths", total("deaths")),
+        ("Mob kills", total("mob_kills")), ("Highest XP level", max((p["xpLevel"] for p in m["players"]), default=None))])
+
+
 def md(m):
     L = [f"# Minecraft world: {m['name']}" + (f" ({m['instance']})" if m["instance"] else ""), "", f"_Source: `{m['folder']}`_", ""]
+    L += glance(m) + ["## World", ""]
     L += bullets([("Version", m["version"]), ("Data version", m["dataVersion"] and str(m["dataVersion"])), ("Seed", m["seed"]),
                   ("Game mode", m["mode"]), ("Difficulty", m["difficulty"]), ("Hardcore", m["hardcore"]), ("Cheats", m["cheats"]),
                   ("In-game days", m["days"]), ("World running time", duration(m["worldSeconds"])), ("Last played", m["lastPlayed"]),
