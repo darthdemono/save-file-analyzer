@@ -120,7 +120,8 @@ def base(path):
 def find(roots, suffixes):
     """Every file with one of the suffixes under the root patterns, oldest first, same file once."""
     seen, out = set(), []
-    for pat in roots:
+    # Heroic keeps either one shared default prefix or one per game, so look in both
+    for pat in dict.fromkeys(p for r in roots for p in (r, r.replace("/Prefixes/default/*/", "/Prefixes/*/"))):
         for root in glob.glob(os.path.expanduser(pat)):
             walk = [(os.path.dirname(root), [], [os.path.basename(root)])] if os.path.isfile(root) else os.walk(root)
             for d, _, files in walk:
