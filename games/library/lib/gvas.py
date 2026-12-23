@@ -11,6 +11,15 @@ TEXTUAL = ("StrProperty", "NameProperty", "ObjectProperty", "EnumProperty", "Sof
 
 
 class Gvas:
+    raw_bytes, limit = False, 5000  # a reader that needs whole byte arrays or very long containers overrides these
+
+    @classmethod
+    def at(cls, data, pos):
+        """A bare tagged-property stream with no save header, as found inside nested buffers."""
+        g = cls.__new__(cls)
+        g.d, g.p = data, pos
+        return g
+
     def __init__(self, data):
         start = data.find(b"GVAS")
         if start < 0:
@@ -90,12 +99,12 @@ class Gvas:
                 self.take("<i")
             count = self.take("<i")
             if inner[0][0] == "ByteProperty":
-                return f"{count:,} bytes"
-            return [self.element(inner[0], stop) for _ in range(min(count, 5000))]
+                return self.d[self.p : self.p + count] if self.raw_bytes else f"{count:,} bytes"
+            return [self.element(inner[0], stop) for _ in range(min(count, self.limit))]
         if name == "MapProperty":
             self.take("<i")
             count = self.take("<i")
-            return {str(self.element(inner[0], stop)): self.element(inner[1], stop) for _ in range(min(count, 5000))}
+            return {str(self.element(inner[0], stop)): self.element(inner[1], stop) for _ in range(min(count, self.limit))}
         return f"{stop - self.p:,} bytes of {name}"
 
     def element(self, kind, stop):
