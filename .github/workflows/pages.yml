@@ -28,6 +28,10 @@ jobs:
           for g in fromsoftware bloodborne satisfactory witcher; do
             (cd games/$g && python3 -m unittest discover -s tests)
           done
+      - name: Check the library readers
+        run: |
+          python3 -m pip install cryptography
+          (cd games/library && python3 -m unittest discover -s tests)
       - name: Check formatting of the FromSoftware reader
         run: pipx run ruff format --check games/fromsoftware
 
