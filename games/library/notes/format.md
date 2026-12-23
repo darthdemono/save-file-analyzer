@@ -43,3 +43,13 @@ No public description of the 2.0 map format was used: everything here comes from
 - **Statistics** (in the force): after each statistic's history samples come two counted maps, what was gained and what was spent. Items and entities are `u16 id, u8 quality, u64`; fluids are `u16 id, f64`. The order is items (made, used), fluids, kills (killed, lost), builds (placed, picked up). Checked: every total only grows across the saves, and the Milestones mod's thresholds agree with the item totals.
 
 Not read: entities and their positions, inventories, characters, electric network and pollution statistics, achievement state, and statistics of any surface besides the first.
+
+## Victoria 3 (.v3)
+
+Header line, then an uncompressed metadata block, then a zip whose "gamestate" member is the binary save. Field names are
+numbers. 64-bit fixed-point values are hundred-thousandths (EU4 uses 1/32768); head counts are stored unscaled, so
+multiply back. Record databases sit under field 05AB of each manager. Identified from values in 1.8.7 saves:
+pops 3160 (workforce 2FD5, dependents 573A, profession 00E1, state 2819, wealth 5459, literate 573B, acceptance 57B8),
+buildings 337C (state 01B7, level 3A52, production methods 5925), interest groups 30A6 (clout 4F3A, approval 52DD),
+country series 3F16 GDP, 2939 prestige, 4F2F standard of living, 2FA7 literacy (inferred), one value a week.
+Checks used: pop sum against the country population totals, pop averages against the recorded series.

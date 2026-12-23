@@ -119,10 +119,10 @@ def scalar(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def chart(title, labels, values):
+def chart(title, labels, values, axis="save, oldest first"):
     step = max(1, len(values) // 40)  # mermaid cannot draw hundreds of points; keep about forty, newest included
     pick = sorted({*range(0, len(values), step), len(values) - 1})
-    return ["```mermaid", "xychart-beta", f'  title "{title}"', '  x-axis "save, oldest first" [' + ", ".join(str(labels[i]) for i in pick) + "]",
+    return ["```mermaid", "xychart-beta", f'  title "{title}"', f'  x-axis "{axis}" [' + ", ".join(str(labels[i]) for i in pick) + "]",
             "  line [" + ", ".join(f"{values[i]:.6g}" for i in pick) + "]", "```", ""]
 
 
