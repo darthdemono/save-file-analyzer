@@ -231,6 +231,17 @@ def _player(c, flags, ref, source):
 
 def md(m):
     L = [f"# Skyrim save: {m['name']}, level {m['level']}", "", f"_Source: `{m['file']}`_", ""]
+    st = {a: v for _, a, v in m["stats"]}
+    L += ["## At a glance", ""]
+    bounty = sum(v for _, a, v in m["stats"] if a.endswith("Bounty"))
+    L += bullets([(k, st.get(k)) for k in ("Days Passed", "Quests Completed", "Misc Objectives Completed", "Main Quests Completed",
+                                           "Side Quests Completed", "Locations Discovered", "Dungeons Cleared", "Standing Stones Found",
+                                           "Dragon Souls Collected", "Shouts Learned", "Words Of Power Learned", "Spells Learned",
+                                           "Skill Increases", "Books Read", "Most Gold Carried", "Gold Found")]
+                 + [("People, animals and creatures killed", sum(st.get(k, 0) for k in ("People Killed", "Animals Killed", "Creatures Killed",
+                                                                                       "Undead Killed", "Daedra Killed", "Automatons Killed"))),
+                    ("Bounty owed, all holds", bounty)])
+    L += ["## Character", ""]
     L += bullets([("Edition", m["edition"]), ("Save number", m["saveNumber"]), ("Race", m["race"]), ("Sex", m["sex"]),
                   ("Level", m["level"]), ("Experience to next level", f"{m['xp']} of {m['xpNext']}"),
                   ("Location", m["location"]), ("Play time (hours.minutes.seconds)", m["gameDate"]),

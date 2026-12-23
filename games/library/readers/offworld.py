@@ -74,6 +74,15 @@ def match(path):
             "version": version[0] if version else None, "players": names(d, 4000)}
 
 
+def group(stat):
+    """Which part of the game a profile counter belongs to."""
+    for word, title in (("BLACKMARKET", "Black market actions used"), ("WON ", "Skirmish wins"), ("WIN ", "Skirmish wins"),
+                        ("FINISHED", "Campaign and tutorial"), ("BUILDINGCLASS", "Buildings")):
+        if stat.startswith(word):
+            return title
+    return "Market events and feats"
+
+
 def read(path):
     skirmish = os.path.dirname(str(path))
     cloud = os.path.dirname(skirmish)
@@ -92,13 +101,24 @@ def read(path):
 
 
 def md(m):
-    L = [f"# {NAME}: skirmish save and profile", ""]
+    L = [f"# {NAME}: skirmish save and profile", "", "## At a glance", ""]
+    stats = dict(m["stats"])
+    market = {k: v for k, v in stats.items() if k.startswith("BLACKMARKET")}
+    L += bullets([("Opponents in the saved match", max(len(m["players"]) - 1, 0)), ("Replays kept", len(m["replays"])),
+                  ("Scenarios completed", len(m["scenarios"])), ("Black market actions used", f"{sum(market.values())}, {len(market)} different kinds"),
+                  ("Favourite black market action", max(market, key=market.get).removeprefix("BLACKMARKET ").title() if market else None),
+                  ("Shortages triggered", stats.get("TriggeredShortage")), ("Surpluses triggered", stats.get("TriggeredSurplus")),
+                  ("Perfect production runs", stats.get("PerfectProduction"))])
+    L += ["## Saved match", ""]
     L += bullets([("Save", m["path"]), ("Saved", when(mtime(m["path"]))), ("Game version", m["version"]), ("Size in bytes", m["size"])])
     L += ["## Match settings", ""] + table(["Setting", "Value"], [(a.title(), b.title()) for a, b in m["settings"]])
     L += ["## Players", ""] + table(["Name"], [[p] for p in m["players"]])
     others = [s for s in m["names"] if s not in m["players"]]
     L += ["## Other names held in the match", ""] + table(["Name"], [[s] for s in others])
-    L += ["## Profile statistics", ""] + table(["Figure", "Count"], sorted(m["stats"], key=lambda r: (-r[1], r[0])))
+    L += ["## Profile statistics", ""]
+    for title in dict.fromkeys(group(a) for a, _ in sorted(m["stats"])):
+        rows = [(a.removeprefix("BLACKMARKET ").removeprefix("BUILDINGCLASS "), b) for a, b in m["stats"] if group(a) == title]
+        L += [f"### {title}", ""] + table(["Figure", "Count"], sorted(rows, key=lambda r: (-r[1], r[0])))
     L += ["## Scenarios completed", ""] + table(["Mod", "Scenario", "Score"], m["scenarios"])
     L += ["## Replays kept", ""] + table(["File", "Recorded", "Bytes", "Players"], m["replays"])
     L += ["## Not decoded", "",
