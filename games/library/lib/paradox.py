@@ -32,8 +32,9 @@ def date(value):
 class Binary:
     binary = True
 
-    def __init__(self, data, names=None, start=0):
-        self.d, self.names, self.cache = data, names or {}, {}
+    def __init__(self, data, names=None, start=0, scale=32768):
+        """scale: divisor of 64-bit fixed-point numbers. EU4 stores 1/32768 units, Victoria 3 hundred-thousandths."""
+        self.d, self.names, self.cache, self.scale = data, names or {}, {}, scale
         self.root = Block((start, len(data)))
 
     def _u16(self, p):
@@ -50,7 +51,7 @@ class Binary:
             if t == 0x000D:
                 v /= 1000
             elif t == 0x0167:
-                v = round(v / 32768, 5)
+                v = round(v / self.scale, 5)
             return v, p + size
         return Tok(t), p
 

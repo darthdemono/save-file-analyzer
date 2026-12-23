@@ -19,7 +19,7 @@ Python 3.14 standard library, plus `cryptography` for Terraria characters and Ph
 | Minecraft Java | `minecraft` | world folder | World, players, inventory, statistics, advancements | Chunk contents and mod-specific data |
 | Civilization VI | `civ6` | `.Civ6Save` | Setup, mods, every civilization and city (citizens, buildings, wonders), research, government, units, city-state envoys, wars, great people, historic moments, per-turn history since turn 1, map | Current production, per-city yields, religion followers, loyalty, unit experience |
 | Europa Universalis IV | `eu4` | `.eu4` | Countries, economy, armies, provinces, wars | Binary saves need a token table built from your own saves |
-| Victoria 3 | `victoria3` | `.v3` | Date, country, ranking, rules | Population, treasury, diplomacy, trade |
+| Victoria 3 | `victoria3` | `.v3` | Country, world ranking, population by profession, culture, religion, acceptance and state, industry, politics, technology, military, diplomacy, twenty largest economies | Treasury and debt, budget, market prices, characters |
 | Subnautica 2 | `subnautica2` | `.sav` | Slot header, settings, the offline play log | The world (Oodle compressed) |
 | Manor Lords | `manorlords` | `.sav` | Every stored value | Town saves are untested: only a settings save was available |
 | Frostpunk | `frostpunk` | `.save` | Scenario, day, society, resources, buildings, laws | Names need a table built from your install |
