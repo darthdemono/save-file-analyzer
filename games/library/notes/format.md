@@ -158,5 +158,5 @@ Verified on real binary saves and against the open-source `eu4save` crate (rakal
 ## EU4 binary field names (tools/eu4_tokens.py)
 
 Ids are learned from your own saves in three passes: aligning whole trees, then matching the same country, trade node
-or relation in a text and a binary save, then telling relation kinds apart by their fields and how common they are.
+or relation in a text and a binary save (country histories also name values, such as governments), then telling relation kinds apart by their fields and how common they are.
 No single pass is enough: the first guesses some names wrong, and the second may take them back.
