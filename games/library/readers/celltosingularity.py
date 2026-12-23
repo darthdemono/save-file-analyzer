@@ -1,6 +1,6 @@
 """Cell to Singularity (savedGames.gd): a .NET BinaryFormatter stream, read by lib/nrbf.py.
 The .restore file next to it is the game's own older copy."""
-import os, re
+import re
 from datetime import datetime
 
 from lib import nrbf
@@ -10,13 +10,14 @@ from lib.common import find as files
 NAME = "Cell to Singularity"
 SUFFIXES = (".gd", ".gd.restore")
 _PKG = "com.computerlunch.evolution"
-ROOTS = (f"/mnt/*/Backup/Android/{_PKG}", f"~/Android/data/{_PKG}/files")
+ROOTS = (f"/mnt/*/Backup/Android/{_PKG}", f"~/Android/data/{_PKG}/files", "/mnt/*/Backup/Android/play-cloud/Cell to Singularity")
 TREES = (("Main tree", "mainItems", "mainRanks"), ("Mesozoic valley", "dinoItems", "dinoRanks"),
          ("The beyond", "beyondItems", "beyondRanks"), ("Events", "eventItems", "eventRanks"))
 
 
 def find(roots):
-    return [f for f in files(roots, SUFFIXES) if os.path.basename(f).startswith("savedGames.gd")]
+    """Every .gd that is a .NET stream: the game keeps several copies, and .gd alone is also a script suffix."""
+    return [f for f in files(roots, SUFFIXES) if blob(f)[:5] == b"\0\x01\0\0\0"]
 
 
 def number(v):
@@ -48,7 +49,7 @@ def read(path):
                       "missions": sum(1 for m in missions if m.get("complete")), "of": len(missions)})
     on = lambda prefix: sorted(k[len(prefix):] for k, x in v.items() if k.startswith(prefix) and len(k) > len(prefix) and number(x))
     try:
-        played = datetime.strptime(v.get("PlayDate", ""), "%m/%d/%Y %H:%M").strftime("%d-%m-%Y %H:%M")
+        played = datetime.strptime(v.get("PlayDate", ""), "%m/%d/%Y %H:%M:%S").strftime("%d-%m-%Y %H:%M")
     except ValueError:
         played = None
     return {"vars": v, "trees": trees, "played": played, "milestones": on("stat_"), "achievements": on("achievement_"),

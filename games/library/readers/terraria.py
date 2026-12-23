@@ -9,7 +9,8 @@ from lib.common import Cur, SaveError, blob, bullets, duration, find as find_fil
 
 NAME = "Terraria"
 ROOTS = ("~/Documents/My Games/Terraria", "/mnt/*/Documents/My Games/Terraria", "/mnt/*/Backup/Documents/My Games/Terraria",
-         "~/.local/share/Terraria")
+         "~/.local/share/Terraria", "~/.local/share/Steam/userdata/*/105600/remote",
+         "~/.local/share/Steam/userdata/*/1281930/remote")
 _DB = None
 DIFFICULTY = ("Softcore", "Mediumcore", "Hardcore", "Journey")
 MODE = ("Classic", "Expert", "Master", "Journey")
