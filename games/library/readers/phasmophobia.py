@@ -52,7 +52,7 @@ def read(path):
 def md(m):
     v = m["values"]
     used = {k for _, k in OVERVIEW} | set(STATS) | {"mostCommonGhosts", "ghostKills", "playedMaps"}
-    L = [f"# {NAME}: profile", ""]
+    L = [f"# {NAME}: profile", "", "## At a glance", ""]
     L += bullets([("Folder", os.path.dirname(m["path"])), ("File time", when(mtime(m["path"])))])
     L += bullets([(label, v.get(key)) for label, key in OVERVIEW])
     L += ["## Career statistics", ""]

@@ -33,7 +33,7 @@ def date(g):
 def overview(m, t):
     g, env = m["g"], m["g"].get("environment", {})
     people = t.people()
-    L = [f"# Banished save: {m['file']}", "", "## Town", ""]
+    L = [f"# Banished save: {m['file']}", "", "## At a glance", ""]
     L += bullets([
         ("Town", g["name"]), ("Year", g.get("calendar", {}).get("value")), ("Latest log date", date(g)),
         ("Citizens", len(people)), ("Map size", f"{SIZES.get(g['size'], g['size'])} ({g['map'][0]}x{g['map'][0]} cells)"),

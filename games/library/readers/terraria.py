@@ -501,7 +501,9 @@ def _powers(c, w):
 def md(m):
     loader = " (tModLoader)" if m["tmodloader"] else ""
     if m["kind"] == "character":
-        L = [f"# Terraria character: {m['name']}{loader}", "", f"_Source: `{m['file']}`_", ""]
+        L = [f"# Terraria character: {m['name']}{loader}", "", f"_Source: `{m['file']}`_", "", "## At a glance", ""]
+        worn = [i["name"] for i in m["items"] if i["where"].startswith("Armour")]
+        L += bullets([("Worn", ", ".join(worn)), ("Items held", len(m["items"]))])
         L += bullets([("Difficulty", m["difficulty"]), ("Play time", duration(m["playSeconds"])),
                       ("Life", f"{m['life']} of {m['lifeMax']}"), ("Mana", f"{m['mana']} of {m['manaMax']}"),
                       ("Deaths (world / PvP)", f"{m['deathsPve']} / {m['deathsPvp']}"), ("Angler quests finished", m["anglerQuests"]),
@@ -516,7 +518,12 @@ def md(m):
             L += [f"## Journey research ({len(m['research'])})", ""] + table(["Item", "Sacrificed"], sorted(m["research"]))
         L += ["## Not decoded", "", f"{m['bytesUnread']} of {m['bytes']} bytes between the research list and the loadouts (temporary slots, journey powers, flags).", ""]
     else:
-        L = [f"# Terraria world: {m['name']}{loader}", "", f"_Source: `{m['file']}`_", ""]
+        L = [f"# Terraria world: {m['name']}{loader}", "", f"_Source: `{m['file']}`_", "", "## At a glance", ""]
+        L += bullets([("Bosses and events beaten", f"{len(m['downed'])} of {len(m['downed']) + len(m['notDowned'])}"),
+                      ("Creatures killed", f"{sum(m['bestiaryKills'].values()):,} of {len(m['bestiaryKills'])} kinds"),
+                      ("Town residents", len(m["townNpcs"])), ("Chests", len(m["chests"])),
+                      ("Items stored in chests", sum(m["chestTotals"].values()))])
+        L += ["## World", ""]
         L += bullets([("Size", f"{m['width']} x {m['height']}"), ("Mode", m["mode"]), ("Seed", m["seed"]),
                       ("Special seeds", ", ".join(m["specialSeeds"]) or "none"), ("World evil", m["evil"]), ("Hardmode", m["hardmode"]),
                       ("Created", m["created"]), ("Times saved", m["revision"]), ("Demon or Crimson altars smashed", m["altarsSmashed"]),

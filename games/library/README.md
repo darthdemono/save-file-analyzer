@@ -9,7 +9,7 @@ python3 save_to_md.py <game> FOLDER... [-o ...]   # every save under the folders
 python3 save_to_md.py <game> --publish DIR        # <game>_playthrough.md and (combined).md
 ```
 
-Python 3.14 standard library, plus `cryptography` for Terraria characters and Phasmophobia. Tests: `python3 -m unittest discover -s tests`. They read your own saves where a game's saves are on the machine and skip it otherwise.
+Python 3.14 standard library, plus `cryptography` for Terraria characters and Phasmophobia, and optionally `pyooz` for the Subnautica 2 world. Tests: `python3 -m unittest discover -s tests`. They read your own saves where a game's saves are on the machine and skip it otherwise.
 
 | Game | `<game>` | Save file | Read | Not read |
 |---|---|---|---|---|

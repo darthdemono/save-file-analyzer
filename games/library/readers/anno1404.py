@@ -66,7 +66,7 @@ def settled(m, player):
 def world_md(m):
     mine = me(m)
     people = total_people(m, mine["id"])
-    L = ["## Overview", ""] + bullets([
+    L = ["## At a glance", ""] + bullets([
         ("Edition", "Venice" if m["venice"] else "base game"), ("Game version", m["version"]),
         ("Time played", duration(m["played"])), ("Player", mine["name"]), ("Gold", int(mine["gold"])),
         ("Honour (second resource counter)", int(mine["honour"])), ("Third resource counter", int(mine["third"])),
