@@ -1,5 +1,5 @@
 """Shared helpers: binary cursor, Markdown tables, save discovery, combined report (charts, journey, history)."""
-import glob, os, struct, time, zipfile
+import glob, math, os, re, struct, time, zipfile
 
 
 class SaveError(Exception):
@@ -46,11 +46,32 @@ def n(v):
     return str(v).replace("|", "/").replace("\n", " ")
 
 
+def plain(v, sign=False, comma=True):
+    """A number with no exponent: 2700000 not 2.7e+06, 0.00001 not 1e-05."""
+    if v == 0 or v != v:
+        return "0"
+    d = 6 if abs(v) >= 1e-3 else min(30, 3 - math.floor(math.log10(abs(v))))
+    s = f"{v:{'+' if sign else ''}{',' if comma else ''}.{d}f}"
+    return s.rstrip("0").rstrip(".") if "." in s else s
+
+
 def table(head, rows):
     if not rows:
         return ["_none_", ""]
-    out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
-    return out + ["| " + " | ".join(n(c) for c in r) + " |" for r in rows] + [""]
+    nought = lambda r: len(head) == 2 and type(r[1]) in (int, float) and r[1] == 0
+    zero = [r[0] for r in rows if nought(r)]
+    if len(zero) >= 5:
+        rows = [r for r in rows if not nought(r)]
+    else:
+        zero = []
+    keep = [0] + [i for i in range(1, len(head)) if any(r[i] not in (None, "") for r in rows)]
+    out = []
+    if rows:
+        out = ["| " + " | ".join(head[i] for i in keep) + " |", "|" + "---|" * len(keep)]
+        out += ["| " + " | ".join("-" if r[i] is None else n(r[i]) for i in keep) + " |" for r in rows] + [""]
+    if zero:
+        out += [f"Zero: {', '.join(n(z) for z in zero)}.", ""]
+    return out
 
 
 def bullets(pairs):
@@ -122,8 +143,13 @@ def scalar(v):
 def chart(title, labels, values, axis="save, oldest first"):
     step = max(1, len(values) // 40)  # mermaid cannot draw hundreds of points; keep about forty, newest included
     pick = sorted({*range(0, len(values), step), len(values) - 1})
-    return ["```mermaid", "xychart-beta", f'  title "{title}"', f'  x-axis "{axis}" [' + ", ".join(str(labels[i]) for i in pick) + "]",
-            "  line [" + ", ".join(f"{values[i]:.6g}" for i in pick) + "]", "```", ""]
+    top = max(abs(values[i]) for i in pick)
+    e = 0  # power of ten divided out, so mermaid never sees exponent notation
+    if top >= 1e7:
+        e = 6 if top < 1e9 else 9 if top < 1e12 else 12 if top < 1e15 else 3 * (math.floor(math.log10(top)) // 3)
+    suffix = {0: "", 6: " (millions)", 9: " (billions)", 12: " (trillions)"}.get(e, f" (x 10^{e})")
+    return ["```mermaid", "xychart-beta", f'  title "{title}{suffix}"', f'  x-axis "{axis}" [' + ", ".join(str(labels[i]) for i in pick) + "]",
+            "  line [" + ", ".join(plain(values[i] / 10 ** e, comma=False) for i in pick) + "]", "```", ""]
 
 
 def journey(rows):
@@ -142,18 +168,20 @@ def stretch_table(head, stretches):
     return table(["When (file time)", "Saves", *head], body)
 
 
-def run_section(run, rows, firsts):
+def run_section(run, rows, firsts, alone=False):
+    """What changed over one run. Nothing when nothing did, unless it is the only run."""
     head = list(dict.fromkeys(k for r in rows for k in r[2]))
     stretches = journey(rows)
-    L = [f"## {run}", "", f"{len(rows)} save{'s' if len(rows) != 1 else ''}, {when(rows[0][0])} to {when(rows[-1][0])}.", ""]
-    if len(rows) > 1:
+    L = []
+    if len(stretches) > 1:
         changed = []
         for h in head:
             first, last = rows[0][2].get(h), rows[-1][2].get(h)
             if first != last:
                 delta = scalar(first) is not None and scalar(last) is not None
-                changed.append((h, first, last, f"{last - first:+,.6g}" if delta else ""))
+                changed.append((h, first, last, plain(last - first, sign=True) if delta else ""))
         L += ["### From first save to last", ""] + table(["Figure", "First", "Last", "Change"], changed)
+    if len(stretches) > 2:
         labels = range(1, len(rows) + 1)  # dates repeat, and mermaid merges equal labels
         charts = []
         for h in head:
@@ -166,31 +194,44 @@ def run_section(run, rows, firsts):
                 break
         if charts:
             L += ["### Over time", ""] + charts
-    if 2 < len(stretches) <= 40:
-        L += ["### Journey", "", "```mermaid", "flowchart TD"]
-        for i, (a, b, cols, count) in enumerate(stretches):
-            facts = "<br/>".join(f"{h} {n(v)}".replace('"', "'") for h, v in list(cols.items())[:4] if v not in (None, ""))
-            L.append(f'  n{i}["{when(a)}<br/>{count} save{"s" if count > 1 else ""}<br/>{facts}"]')
-        L += [f"  n{i} --> n{i + 1}" for i in range(len(stretches) - 1)] + ["```", ""]
-    L += ["### Progression", "", "Saves in which none of these figures moved share a row.", ""] + stretch_table(head, stretches)
+        if len(stretches) <= 40:
+            L += ["### Journey", "", "```mermaid", "flowchart TD"]
+            for i, (a, b, cols, count) in enumerate(stretches):
+                facts = "<br/>".join(f"{h} {n(v)}".replace('"', "'") for h, v in list(cols.items())[:4] if v not in (None, ""))
+                L.append(f'  n{i}["{when(a)}<br/>{count} save{"s" if count > 1 else ""}<br/>{facts}"]')
+            L += [f"  n{i} --> n{i + 1}" for i in range(len(stretches) - 1)] + ["```", ""]
+    if len(stretches) > 2 or (alone and not L):
+        L += ["### Progression", ""] + stretch_table(head, stretches)
     start = rows[0][1]
     for cat, names in firsts.items():
-        if not names:
-            continue
         new = [(name, when(t), f) for name, (t, f) in sorted(names.items(), key=lambda kv: (kv[1][0], str(kv[0]))) if f != start]
-        L += [f"### {cat}: {len(names)} seen", "", f"{len(names) - len(new)} already present in the first save.", ""]
         if new:
-            L += table([cat, "First seen", "In save"], new)
+            L += [f"### {cat}: {len(new)} new since the first save", ""] + table([cat, "First seen", "In save"], new)
+    if not L:
+        return []
+    return [f"## {run}", "", f"{len(rows)} save{'s' if len(rows) != 1 else ''}, {when(rows[0][0])} to {when(rows[-1][0])}.", ""] + L
+
+
+def overview(ordered):
+    """One row per run with the figures of its newest save, newest run first; runs with other columns get their own table."""
+    kinds = {}
+    for run, rows in reversed(ordered):
+        cols = rows[-1][2]
+        kinds.setdefault(tuple(cols), []).append((run, len(rows), when(rows[-1][0]), *cols.values()))
+    L = ["## Runs at a glance", ""]
+    for head, body in kinds.items():
+        L += table(["Run", "Saves", "Last saved", *head], body)
     return L
 
 
-def combined(reader, paths):
+def combined(reader, paths, parts=None):
     """One document over many saves: per run, what changed, charts, a journey, progression and first appearances.
     reader.row(model) -> (run name, {column: value}); reader.seen(model) -> {category: names}.
-    A reader whose files are separate matches rather than one save over time brings its own history(paths)."""
+    A reader whose files are separate matches rather than one save over time brings its own history(paths).
+    A dict passed as parts receives "runs" ({run: newest file}, newest run first) and "overview" (left out of the text)."""
     if hasattr(reader, "history"):
         return reader.history(paths)
-    runs, firsts, failed, newest = {}, {}, [], None
+    runs, firsts, newest_of, failed, newest = {}, {}, {}, [], None
     for path in paths:
         try:
             m = reader.read(path)
@@ -200,6 +241,8 @@ def combined(reader, paths):
         mt = mtime(path)
         run, cols = reader.row(m)
         runs.setdefault(run, []).append((mt, base(path), cols))
+        if run not in newest_of or mt >= newest_of[run][0]:
+            newest_of[run] = (mt, path)
         for cat, names in reader.seen(m).items():
             seen = firsts.setdefault(run, {}).setdefault(cat, {})
             for name in names:
@@ -213,13 +256,94 @@ def combined(reader, paths):
     L = [f"# {reader.NAME}: history of every save", ""]
     L += bullets([("Saves read", sum(map(len, runs.values()))), ("Saves not readable", len(failed)),
                   ("Runs", len(runs)), ("Newest save", f"{base(newest[1])} ({when(newest[0])})")])
-    L += ["A save carries no promise about when something happened: a thing is dated to the first save it appears in.", ""]
-    if len(runs) > 1:
-        L += ["## Runs at a glance", ""]
-        L += table(["Run", "Saves", "First save", "Last save"],
-                   [(run, len(rows), when(rows[0][0]), when(rows[-1][0])) for run, rows in ordered])
-    for run, rows in ordered:
-        L += run_section(run, rows, firsts.get(run, {}))
+    if parts is not None:
+        parts["runs"] = {run: newest_of[run][1] for run, _ in reversed(ordered)}
+        parts["overview"] = overview(ordered) if len(runs) > 1 else []
+    elif len(runs) > 1:
+        L += overview(ordered)
+    for run, rows in reversed(ordered):
+        L += run_section(run, rows, firsts.get(run, {}), alone=len(runs) == 1)
     if failed:
         L += ["## Not readable", ""] + table(["File", "Why"], failed)
     return "\n".join(L).rstrip() + "\n"
+
+
+_SECTION = re.compile(r"^(#{1,5}) (.+?)\s*$")
+
+
+def _in_code(lines):
+    """For each line: True inside a fenced block, the fence lines included."""
+    out, inside = [], False
+    for ln in lines:
+        if ln.lstrip().startswith("```"):
+            inside = not inside
+            out.append(True)
+        else:
+            out.append(inside)
+    return out
+
+
+def _anchor(text):
+    """GitHub heading anchor: lower case, letters, digits, spaces, - and _ only, spaces to -."""
+    return re.sub(r"[^\w\- ]", "", text.lower()).replace(" ", "-")
+
+
+def drop_sections(text, names):
+    """The document without the named headings and everything under them ("Armies (3)" matches "Armies")."""
+    out, skip = [], 0
+    for line in text.split("\n"):
+        m = _SECTION.match(line)
+        if m and (not skip or len(m[1]) <= skip):
+            skip = len(m[1]) if re.sub(r" \(.*\)$", "", m[2]) in names else 0
+        if not skip:
+            out.append(line)
+    return "\n".join(out)
+
+
+def tidy(text):
+    """Finished document: empty sections go into one 'Nothing recorded' list; 10 or more ## headings get a Contents list."""
+    lines = text.rstrip("\n").split("\n")
+    code = _in_code(lines)
+    keep, removed = [True] * len(lines), []
+    for i, ln in reversed(list(enumerate(lines))):  # inner sections first, so a parent of empty ones empties too
+        m = _SECTION.match(ln)
+        if code[i] or not m or len(m.group(1)) < 2:
+            continue
+        nxt = next((k for k in range(i + 1, len(lines)) if lines[k].strip()), None)
+        if nxt is None or code[nxt] or lines[nxt].strip() != "_none_":
+            continue
+        after = next((k for k in range(nxt + 1, len(lines)) if lines[k].strip() and keep[k]), len(lines))
+        h = None if after == len(lines) or code[after] else _SECTION.match(lines[after])
+        if after == len(lines) or (h and len(h.group(1)) <= len(m.group(1))):
+            for k in range(i, after):
+                keep[k] = False
+            removed.insert(0, m.group(2))
+    lines = [ln for ln, k in zip(lines, keep) if k]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    have = {m.group(2) for ln in lines if (m := _SECTION.match(ln))}  # filled elsewhere, say for another character
+    if removed := [name for name in dict.fromkeys(removed) if name not in have]:
+        lines += ["", "## Nothing recorded", "", ", ".join(removed)]
+    code = _in_code(lines)
+    h2 = [k for k, ln in enumerate(lines) if not code[k] and ln.startswith("## ")]
+    if len(h2) >= 10:
+        first = next(k for k in h2 if lines[k] != "## About this file")
+        lines[first:first] = ["## Contents", "", "@@CONTENTS@@", ""]
+        code = _in_code(lines)
+        seen, items = {}, []
+        listing = True  # the timeline repeats every run's name: one link stands for all of it
+        for k, ln in enumerate(lines):
+            if not code[k] and ln == "# Part 2: timeline":
+                items.append("- [Part 2: timeline](#part-2-timeline)")
+                listing = False
+            m = None if code[k] else _SECTION.match(ln)
+            if not m:
+                continue
+            s = _anchor(m.group(2))
+            seen[s] = seen.get(s, 0) + 1
+            anchor = s if seen[s] == 1 else f"{s}-{seen[s] - 1}"
+            if listing and m.group(1) == "##" and k != first:
+                items.append(f"- [{m.group(2)}](#{anchor})")
+        p = lines.index("@@CONTENTS@@")
+        lines[p:p + 1] = items
+    return "\n".join(lines) + "\n"

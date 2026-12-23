@@ -6,11 +6,11 @@
   save_to_md.py <game> FOLDER... [-o ...]   every save under the folders, as one history
   save_to_md.py <game> --publish DIR        write <game>_playthrough.md and (combined).md into DIR
 """
-import argparse, importlib, json, os, re, sys
+import argparse, importlib, json, os, re, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lib.common import SaveError, base, bullets, combined, find, mtime, split, when
+from lib.common import SaveError, base, bullets, combined, drop_sections, find, mtime, split, tidy, when
 
 GAMES = sorted(p.stem for p in (Path(__file__).parent / "readers").glob("[a-z]*.py"))
 
@@ -38,7 +38,7 @@ def about(reader, files):
     rows = [("Game", reader.NAME), ("Save files on disk", len(files)),
             ("Newest save", f"{base(newest)} ({when(mtime(newest))})"),
             ("Folders", ", ".join(roots[:6]) + (f" and {len(roots) - 6} more" if len(roots) > 6 else "")),
-            ("Made by", "Save File Analyzer; every figure below is read or worked out from these files")]
+            ("Made by", "Save File Analyzer; every figure below is read or worked out from these files"), ("Generated", time.strftime("%d-%m-%Y"))]
     return "\n".join(["## About this file", "", *bullets(rows)])
 
 
@@ -61,11 +61,30 @@ def newest_report(reader, files):
     raise SaveError(f"no readable save: {error}")
 
 
-def current_state(reader, files, history):
-    """Like the FromSoftware timelines: the newest state in full first, then the history. Headings move one level down."""
-    now = re.sub(r"(?m)^(#{1,5}) ", r"#\1 ", newest_report(reader, files))
+def current_state(reader, files, parts, history):
+    """Like the FromSoftware timelines: the newest state of every run in full first, then the history. Headings move one level down."""
+    runs = parts.get("runs", {})
+    if len(runs) > 1 and not hasattr(reader, "latest"):
+        texts = []
+        for run, path in runs.items():
+            text = report(reader, path)
+            if texts:  # world-wide lists the reader names in SHARED are printed once, with the newest run
+                text = drop_sections(text, getattr(reader, "SHARED", ()))
+            title, _, rest = text.partition("\n")
+            texts.append(f"{title}\n\n_Run: {run}_\n{rest.rstrip()}\n")
+        now = "\n".join(texts)
+    else:
+        now = newest_report(reader, files)
+    now = "\n".join([*parts.get("overview", []), now])
+    now = re.sub(r"(?m)^(#{1,5}) (?!Runs at a glance$)", r"#\1 ", now)
     title, _, rest = history.partition("\n")
     return f"{title}\n\n# Part 1: current state\n\n{now.rstrip()}\n\n# Part 2: timeline\n\n{rest.lstrip()}"
+
+
+def everything(reader, files):
+    parts = {}
+    history = combined(reader, files, parts)
+    return current_state(reader, files, parts, history)
 
 
 def publish(reader, key, out_dir):
@@ -74,9 +93,9 @@ def publish(reader, key, out_dir):
         raise SaveError("no saves found")
     block, out = about(reader, files), Path(out_dir)
     for name, text in ((f"{key}_playthrough.md", newest_report(reader, files)),
-                       (f"{key}_playthrough(combined).md", current_state(reader, files, combined(reader, files)))):
+                       (f"{key}_playthrough(combined).md", everything(reader, files))):
         if text:
-            (out / name).write_text(with_about(text, block))
+            (out / name).write_text(tidy(with_about(text, block)))
             print(f"{out / name}: {(out / name).stat().st_size:,} bytes")
 
 
@@ -87,8 +106,8 @@ def browse(game, folder):
     if not files:
         raise SaveError(f"no {reader.NAME} save among these files")
     if len(files) > 1:
-        return current_state(reader, files, combined(reader, files))
-    return newest_report(reader, files)
+        return tidy(everything(reader, files))
+    return tidy(newest_report(reader, files))
 
 
 def main():
@@ -103,7 +122,7 @@ def main():
         if a.publish:
             return publish(reader, a.game, a.publish)
         if len(a.paths) > 1 or (a.paths and os.path.isdir(a.paths[0]) and not getattr(reader, "FOLDER_SAVE", lambda p: False)(a.paths[0])):
-            out = combined(reader, saves(reader, a.paths))
+            out = tidy(combined(reader, saves(reader, a.paths)))
         else:
             files = a.paths or saves(reader)[-1:]
             if not files:
@@ -111,7 +130,7 @@ def main():
             if a.o and a.o.endswith(".json"):
                 out = json.dumps(reader.read(files[0]), indent=1, default=list, ensure_ascii=False)
             else:
-                out = report(reader, files[0])
+                out = tidy(report(reader, files[0]))
     except (SaveError, OSError) as e:
         sys.exit(str(e))
     Path(a.o).write_text(out) if a.o else sys.stdout.write(out)
