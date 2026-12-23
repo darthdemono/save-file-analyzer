@@ -171,7 +171,7 @@ LIBRARY = [
      r"Documents\BioWare\Mass Effect Legendary Edition\Save", None,
      "Mass Effect 1 local profile: tracked actions and achievement slots."),
 ]
-LOCAL_ONLY = {"eu4_tokens.json", "frostpunk_names.json"}  # name tables built from a player's own game files
+LOCAL_ONLY = {"eu4_tokens.json", "factorio.json", "frostpunk_names.json"}  # name tables built from a player's own game files
 CSS = "body{background:#08070a;color:#e8e4dc;font:17px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:2rem 1rem}a{color:#d9b96a}code{background:#1a181d;padding:.1em .35em;border-radius:3px}.go{display:inline-block;margin:1rem 0;padding:.7rem 1.2rem;background:#d9b96a;color:#08070a;border-radius:4px;text-decoration:none;font-weight:600}nav a{margin-right:1rem}footer{margin-top:3rem;font-size:.85rem;opacity:.7}"
 e = html.escape
 FONTS = [

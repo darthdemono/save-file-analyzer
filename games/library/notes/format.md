@@ -30,3 +30,16 @@ Every type is `~crc32(name)` (CRC-32 without the final complement). Checked on 7
 - City header: `id, x, y, owner, founder, founder, -1, id, population`, accepted only when the tile at x,y belongs to the owner.
 - Inferred: suzerain (from envoy counts), eliminated (a civilization with no city after turn 30).
 - Older autosaves of one game were compared turn by turn: research, cities and score move together with the game's own per-turn figures.
+
+## Factorio map data
+
+No public description of the 2.0 map format was used: everything here comes from comparing 13 saves of one 2.0.76 map. `level.dat0`, `level.dat1`, ... are zlib streams of 1 MiB each; joined in numeric order they are one stream. Counts marked "short" are one byte, or `255` and a `u32`.
+
+- **Id tables**, near the start: per base category a count of prototype types, then per type its name, a count and `(name, id)` pairs. The width of counts and ids (1, 2 or 4 bytes) is fixed per category. This maps every number below to a prototype name.
+- **Play time**: the tick count as `u64`, three times in a row, just before the map generator settings. Autosaves five minutes apart differ by exactly 18,000.
+- **Seed**: the `u32` before the default map width and height (2,000,000 twice).
+- **Force records** start `u8 index, name` (1 player, 2 enemy, 3 neutral), then `u8 0, u16 surfaces` and per surface `u16` index and six `f64`: evolution, its pollution share, unused, time share, unused, nest share. Checked against `time x 0.000004` per second and `0.002` per nest killed.
+- **Research** (in the force): `u16 technologies+1`, then per technology in id order `1, 0, u8 levels finished, u8 has trigger progress`, and when set 6 bytes (craft triggers: `u16`, `u32` crafted) or 2 (other triggers). Then `u8 1, f64, f64 progress, u8, u16 current, u16 previous, u32 queue length, u16...`.
+- **Statistics** (in the force): after each statistic's history samples come two counted maps, what was gained and what was spent. Items and entities are `u16 id, u8 quality, u64`; fluids are `u16 id, f64`. The order is items (made, used), fluids, kills (killed, lost), builds (placed, picked up). Checked: every total only grows across the saves, and the Milestones mod's thresholds agree with the item totals.
+
+Not read: entities and their positions, inventories, characters, electric network and pollution statistics, achievement state, and statistics of any surface besides the first.
