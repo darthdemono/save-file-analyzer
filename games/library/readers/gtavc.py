@@ -5,7 +5,7 @@ from lib.common import base, blob, bullets, find as _find, table
 from lib.gtavc import MODS, decode
 
 NAME = "Grand Theft Auto: Vice City"
-ROOTS = ("~/Games/*/Saves", "~/Games/BANGLA GTA VICE CITY", "~/Documents/GTA Vice City User Files",
+ROOTS = ("~/Games/*/Saves", "~/Documents/GTA Vice City User Files",
          "/mnt/*/Backup/Documents/GTA Vice City User Files",
          "~/Games/Heroic/Prefixes/default/*/pfx/drive_c/users/steamuser/Documents/GTA Vice City User Files")
 def find(roots):
