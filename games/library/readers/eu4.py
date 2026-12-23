@@ -259,7 +259,13 @@ def read(path):
 
 def md(m):
     s = m["summary"]
-    L = [f"# EU4: {m['countryName']} ({m['player']}), {m['date']}", "", f"_Source: `{m['file']}`_", ""]
+    L = [f"# EU4: {m['countryName']} ({m['player']}), {m['date']}", "", f"_Source: `{m['file']}`_", "", "## At a glance", ""]
+    dev = [c["development"] for c in m["top"]]
+    wars = [w for w in m["wars"] if w["active"]]
+    L += bullets([("Provinces", len(m["provinces"])), ("Armies", f"{len(m['armies'])}, {sum(a[1] for a in m['armies'])} regiments"),
+                  ("Navies", f"{len(m['navies'])}, {sum(n[1] for n in m['navies'])} ships"),
+                  ("Wars being fought", ", ".join(w["name"] for w in wars) or "none"),
+                  ("Countries with more development", sum(d > s["development"] for d in dev) if dev and min(dev) < s["development"] else None)])
     L += bullets([("Game version", m["version"]), ("Save encoding", "binary" if m["binary"] else "text"), ("Development", s["development"]),
                   ("Realm development", s["realm"]), ("Monthly income (estimate)", s["income"]), ("Treasury", s["treasury"]),
                   ("Prestige", s["prestige"]), ("Technology adm/dip/mil", s["tech"]), ("Score place", s["rank"]),
@@ -270,6 +276,14 @@ def md(m):
     L += [f"## Idea groups ({len(m['ideas'])})", ""] + table(["Group", "Ideas unlocked"], m["ideas"])
     L += [f"## Provinces owned ({len(m['provinces'])})", ""]
     L += table(["Province", "Tax", "Production", "Manpower", "Total", "Trade good", "Religion", "Culture"], m["provinces"])
+    for title, column in (("trade good", 5), ("religion", 6), ("culture", 7)):
+        groups = {}
+        for p in m["provinces"]:
+            entry = groups.setdefault(p[column], [0, 0])
+            entry[0] += 1
+            entry[1] += num(p[4])
+        L += [f"### Provinces by {title}", ""]
+        L += table([title.capitalize(), "Provinces", "Development"], [(k, n, round(d, 1)) for k, (n, d) in sorted(groups.items(), key=lambda kv: -kv[1][1])])
     L += [f"## Armies ({len(m['armies'])})", ""] + table(["Army", "Regiments", "Types"], m["armies"])
     L += [f"## Navies ({len(m['navies'])})", ""] + table(["Navy", "Ships", "Types"], m["navies"])
     L += [f"## Wars involving {m['player']} ({len(m['wars'])})", ""]
