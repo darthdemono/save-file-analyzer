@@ -19,7 +19,7 @@ def read(path):
 
 
 def md(m):
-    L = [f"# Manor Lords: {m['file']}", "", f"_Source: `{m['file']}`_", ""]
+    L = [f"# Manor Lords: {m['file']}", "", f"_Source: `{m['file']}`_", "", "## At a glance", ""]
     L += bullets([("Unreal Engine", m["engine"]), ("Save class", m["class"]), ("Values stored", len(m["values"]))])
     if m["file"].lower() == "rtssettings.sav":
         L += ["This is the settings file. No game (town) save exists in the folders searched, so there is no settlement, "

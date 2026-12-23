@@ -42,9 +42,10 @@ def read(path):
 
 
 def md(m):
-    L = [f"# {NAME}: Mass Effect 1 profile", ""]
-    L += bullets([("File", m["path"]), ("File time", when(mtime(m["path"]))), ("Profile version", m["version"]),
-                  ("Unlocked entries listed", m["unlocked"])])
+    L = [f"# {NAME}: Mass Effect 1 profile", "", "## At a glance", ""]
+    done = sum(c[1] >= c[2] for c in m["counters"])
+    L += bullets([("Tracked actions completed", f"{done} of {len(m['counters'])}"), ("Unlocked entries listed", m["unlocked"]),
+                  ("File", m["path"]), ("File time", when(mtime(m["path"]))), ("Profile version", m["version"])])
     L += ["Only the launcher profile is on disk. There is no career save, so there is no Shepard, squad or mission data.", ""]
     L += ["## Tracked actions", ""]
     L += table(["Counter", "Done", "Goal", "Achievement slot"], m["counters"])
