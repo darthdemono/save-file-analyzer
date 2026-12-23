@@ -138,3 +138,14 @@ data encrypted in 8 byte blocks with no chaining, so equal plaintext blocks give
 The bytes are whatever the game wrote: 2048 and Cell to Singularity a .NET stream, Dead Effect 2 UTF-16 JSON, Plague Inc.
 JSON preferences, Bio Inc. AMF3 sections holding nested AMF3 (`lib/amf3.py`), Cut the Rope: Magic a Java `TreeMap`
 (`lib/javaser.py`, no class is loaded), Fallout Shelter the same encrypted text as its `.sav` (`.sv2`).
+
+## EU4 campaign history (lib/eu4_timeline.py)
+
+Verified on real binary saves and against the open-source `eu4save` crate (rakaly/jomini, MIT) and PDX Tools.
+- Country `history`: `changed_tag_from` (binary 0x2d1f) marks a tag switch; on the start date it is a custom nation's placeholder.
+- `nation_size_statistics`, `income_statistics`, `score_statistics` (points, not places), `inflation_statistics`: `ledger_data` = {name, data: {year: value}}.
+- Province `history` dated `owner` entries give the map over time. Console and release changes may leave none.
+- Wars: `outcome` 1 white peace, 2 attacker won, 3 defender won. Battle `result` yes = attacker won.
+- `losses.members`: 7 unit types (infantry, cavalry, artillery, heavy, light, galley, transport) x 3 (battle, attrition, other).
+- `ledger` arrays: 19 income and 38 expense slots, order as in `eu4_timeline.py`.
+- The learned token table names artillery `heavy_ship` inside land battles.
