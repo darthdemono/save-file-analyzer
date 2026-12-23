@@ -9,13 +9,13 @@ from lib.common import SaveError, blob, bullets, duration, n, table
 from lib.common import find as files
 
 NAME = "Fallout Shelter"
-SUFFIXES = (".sav",)
+SUFFIXES = (".sav", ".sv2")
 _TAIL = "AppData/Local/FalloutShelter"
 _PFX = "drive_c/users/*/" + _TAIL
 ROOTS = ("~/Games/SteamLibrary/steamapps/compatdata/588430/pfx/" + _PFX, "~/.steam/steam/steamapps/compatdata/588430/pfx/" + _PFX,
          "~/Games/Heroic/Prefixes/Fallout Shelter/" + _PFX, "~/Games/Heroic/Prefixes/default/Fallout Shelter/" + _PFX,
          f"/mnt/*/Backup/{_TAIL}", f"/mnt/*/{_TAIL}",
-         "/mnt/*/Backup/Android/com.bethsoft.falloutshelter", "~/Android/data/com.bethsoft.falloutshelter/files")
+         "/mnt/*/Backup/Android/com.bethsoft.falloutshelter", "/mnt/*/Backup/Android/play-cloud/Fallout Shelter", "~/Android/data/com.bethsoft.falloutshelter/files")
 KEY = bytes.fromhex("a7ca9f3366d892c2f0bef417341ca971b69ae9f7bacccffcf43c62d1d7d021f9")
 IV = b"tu89geji340t89u2"
 DB = Path(__file__).resolve().parents[1] / "db" / "falloutshelter.json"
@@ -27,7 +27,21 @@ GENDER = {1: "F", 2: "M"}
 
 
 def find(roots):
-    return [f for f in files(roots, SUFFIXES) if re.search(r"(?i)vault\d*\.sav$", f)]
+    # Vault1.sav on disk; Vault1_<id>_<time>.sv2 as the Play Games cloud copy
+    return [f for f in files(roots, SUFFIXES) if re.search(r"(?i)vault\d*(_[0-9a-f_]+)?\.(sav|sv\d)$", f)]
+
+
+def latest(paths):
+    """The newest copy of each vault."""
+    out = {}
+    for path in paths:  # oldest first
+        try:
+            out[read(path)["vault"].get("VaultName")] = path
+        except SaveError:
+            continue
+    if not out:
+        raise SaveError("no readable vault")
+    return list(out.values())
 
 
 def decrypt(raw):
