@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Save File Analyzer: more games</title>
+<style>
+body{background:#08070a;color:#e8e4dc;font:16px/1.6 system-ui,sans-serif;max-width:70rem;margin:0 auto;padding:1.5rem 1rem}
+a{color:#d9b96a}
+select,button,input{font:inherit;color:inherit;background:#1a181d;border:1px solid #3a3640;border-radius:4px;padding:.4rem .6rem;max-width:100%}
+label{display:block;margin:.8rem 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#121014;padding:1rem;border-radius:6px}
+</style>
+</head>
+<body>
+<p><a href="/">All games</a></p>
+<h1>Save File Analyzer</h1>
+<p>Pick the game, then give it a save file or a whole save folder. The same Python readers as the command line run in this tab. No save is uploaded or changed.</p>
+<label>Game <select id="game"></select></label>
+<label>Save files <input type="file" id="files" multiple></label>
+<label>Or a folder <input type="file" id="folder" webkitdirectory></label>
+<p id="status" role="status">Starting Python (about 10 MB, first visit only)...</p>
+<p><button id="download" hidden>Download .md</button></p>
+<pre id="out" hidden></pre>
+<script type="module">
+import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
+
+const $ = (id) => document.getElementById(id);
+const say = (text) => ($("status").textContent = text);
+const NEEDS_AES = ["terraria", "phasmophobia"];
+
+const manifest = await (await fetch("files.json")).json();
+for (const [key, name] of Object.entries(manifest.games)) $("game").add(new Option(name, key));
+const wanted = new URLSearchParams(location.search).get("game");
+if (manifest.games[wanted]) $("game").value = wanted;
+
+const py = await loadPyodide();
+await Promise.all(
+  manifest.files.map(async (path) => {
+    const body = new Uint8Array(await (await fetch(path)).arrayBuffer());
+    py.FS.mkdirTree("/app/" + path.split("/").slice(0, -1).join("/"));
+    py.FS.writeFile("/app/" + path, body);
+  }),
+);
+py.runPython('import sys; sys.path.insert(0, "/app")\nfrom save_to_md import browse');
+say("Ready. Choose a save.");
+
+async function read(list) {
+  if (!list.length) return;
+  $("out").hidden = $("download").hidden = true;
+  say("Reading " + list.length + " file(s)...");
+  try {
+    py.runPython('import shutil; shutil.rmtree("/saves", True)');
+    for (const file of list) {
+      const path = "/saves/" + (file.webkitRelativePath || file.name);
+      py.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+      py.FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+      py.FS.utime(path, file.lastModified, file.lastModified);
+    }
+    const game = $("game").value;
+    if (NEEDS_AES.includes(game)) await py.loadPackage("cryptography");
+    py.globals.set("game", game);
+    const text = py.runPython('browse(game, "/saves")');
+    $("out").textContent = text;
+    $("out").hidden = $("download").hidden = false;
+    $("download").onclick = () => {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
+      link.download = game + "_playthrough.md";
+      link.click();
+      URL.revokeObjectURL(link.href);
+    };
+    say("Done.");
+  } catch (error) {
+    say("Could not read it: " + String(error.message || error).trim().split("\n").pop());
+  }
+}
+
+$("files").onchange = (event) => read([...event.target.files]);
+$("folder").onchange = (event) => read([...event.target.files]);
+$("game").onchange = () => read([...($("folder").files.length ? $("folder").files : $("files").files)]);
+</script>
+</body>
+</html>

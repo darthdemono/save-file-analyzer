@@ -131,6 +131,47 @@ GAMES = [
         "Geralt, quests, inventory, map state, and a combined history of a folder of saves.",
     ),
 ]
+# library games share one page: reader, slug, name, save file, Windows folder, Proton appid, note
+LIBRARY = [
+    ("skyrim", "skyrim", "Skyrim", "*.ess", r"Documents\My Games\Skyrim Special Edition\Saves", 489830,
+     "Character, level, skills, inventory data, plugins and play time."),
+    ("terraria", "terraria", "Terraria", "*.plr / *.wld", r"Documents\My Games\Terraria", 105600,
+     "Characters with inventory and buffs; worlds with progress, chests and NPCs."),
+    ("factorio", "factorio", "Factorio", "*.zip", r"%APPDATA%\Factorio\saves", 427520,
+     "Version, mods, play time and map settings."),
+    ("minecraft", "minecraft", "Minecraft Java", "level.dat (pick the world folder)", r"%APPDATA%\.minecraft\saves", None,
+     "World, players, inventory, statistics, advancements and explored area."),
+    ("civ6", "civilization-6", "Civilization VI", "*.Civ6Save", r"Documents\My Games\Sid Meier's Civilization VI\Saves", 289070,
+     "Game setup, turn, players, civilisations, cities and mods."),
+    ("eu4", "europa-universalis-4", "Europa Universalis IV", "*.eu4", r"Documents\Paradox Interactive\Europa Universalis IV\save games", 236850,
+     "Country, economy, army, provinces and wars."),
+    ("victoria3", "victoria-3", "Victoria 3", "*.v3", r"Documents\Paradox Interactive\Victoria 3\save games", 529340,
+     "Date, country, ranking and game rules."),
+    ("subnautica2", "subnautica-2", "Subnautica 2", "*.sav", r"%LOCALAPPDATA%\Subnautica2\Saved\SaveGames", None,
+     "Survivor, inventory, progress and world state."),
+    ("manorlords", "manor-lords", "Manor Lords", "*.sav", r"%LOCALAPPDATA%\ManorLords\Saved\SaveGames", None,
+     "Town, stocks, people and development."),
+    ("frostpunk", "frostpunk", "Frostpunk", "*.save", r"Steam\userdata\<id>\323190\remote", 323190,
+     "Scenario, day, society, resources, buildings and laws."),
+    ("anno1404", "anno-1404", "Anno 1404", "*.sww", r"Documents\ANNO 1404\Savegames", None,
+     "Players, islands, population, buildings and stocks."),
+    ("banished", "banished", "Banished", "*.sav", r"Documents\Banished\Save", None,
+     "Town, citizens, buildings, stocks and weather."),
+    ("gtavc", "gta-vice-city", "GTA Vice City", "GTAVCsf*.b", r"Documents\GTA Vice City User Files", None,
+     "Completion, statistics, weapons, garages and gangs."),
+    ("rebelgalaxy", "rebel-galaxy", "Rebel Galaxy", "*.zbs", r"Documents\My Games\Double Damage Games\RebelGalaxy", None,
+     "Captain, ship, weapons, credits, missions and people met."),
+    ("offworld", "offworld-trading-company", "Offworld Trading Company", "SaveGame.bin", r"Documents\My Games\Offworld", None,
+     "Game setup, players and lifetime statistics."),
+    ("tombraider", "tomb-raider-2013", "Tomb Raider (2013)", "save*.dat", r"Documents\Tomb Raider", None,
+     "Completion, play time, difficulty and level."),
+    ("phasmophobia", "phasmophobia", "Phasmophobia", "SaveFile.txt", r"%USERPROFILE%\AppData\LocalLow\Kinetic Games\Phasmophobia", 739630,
+     "Level, money, career statistics, ghosts met, equipment and loadouts."),
+    ("masseffect", "mass-effect-legendary-edition", "Mass Effect Legendary Edition", "GamerProfile.pcsav",
+     r"Documents\BioWare\Mass Effect Legendary Edition\Save", None,
+     "Mass Effect 1 local profile: tracked actions and achievement slots."),
+]
+LOCAL_ONLY = {"eu4_tokens.json", "frostpunk_names.json"}  # name tables built from a player's own game files
 CSS = "body{background:#08070a;color:#e8e4dc;font:17px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:2rem 1rem}a{color:#d9b96a}code{background:#1a181d;padding:.1em .35em;border-radius:3px}.go{display:inline-block;margin:1rem 0;padding:.7rem 1.2rem;background:#d9b96a;color:#08070a;border-radius:4px;text-decoration:none;font-weight:600}nav a{margin-right:1rem}footer{margin-top:3rem;font-size:.85rem;opacity:.7}"
 e = html.escape
 FONTS = [
@@ -198,7 +239,24 @@ def page(path, title, desc, body, ld=None, og=None):
     return url
 
 
-def game_page(g):
+def library_app():
+    """The one page for the library readers: their Python files plus the list the page loads."""
+    src, dst = ROOT / "games" / "library", DIST / "apps" / "library"
+    files = ["save_to_md.py"] + sorted(
+        p.relative_to(src).as_posix()
+        for pattern in ("lib/*.py", "readers/*.py", "db/*.json")
+        for p in src.glob(pattern)
+        if p.name not in LOCAL_ONLY
+    )
+    for f in files:
+        (dst / f).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(src / f, dst / f)
+    shutil.copy(src / "web" / "index.html", dst / "index.html")
+    games = {g[0]: g[2] for g in LIBRARY}
+    (dst / "files.json").write_text(json.dumps({"games": games, "files": files}))
+
+
+def game_page(g, app=None):
     slug, name, fam, fname, win, appid, note = g
     where = ""
     if win:
@@ -218,7 +276,7 @@ def game_page(g):
         ),
         (f"What does it read from a {name} save?", note),
     ]
-    app = f"/apps/{fam}/"
+    app = app or f"/apps/{fam}/"
     body = (
         f"<h1>{e(name)} save file analyzer</h1><p>Drop your <code>{e(fname)}</code> in and read the whole playthrough. {e(note)}</p>"
         f'<a class="go" href="{app}">Open the analyzer</a>{where}<h2>Questions</h2>'
@@ -290,14 +348,19 @@ def main():
             r'\s*<li><a href="documentation/">Documentation</a>[^<]*</li>', "", t
         )
         idx.write_text(t, encoding="utf-8")
-    urls = [BASE + "/"] + [game_page(g) for g in GAMES]
+    library_app()
+    games = [(g, None) for g in GAMES] + [
+        ((slug, name, "library", fname, win, appid, note), f"/apps/library/?game={key}")
+        for key, slug, name, fname, win, appid, note in LIBRARY
+    ]
+    urls = [BASE + "/"] + [game_page(g, app) for g, app in games]
     items = "".join(
-        f'<li><a href="/{g[0]}/">{e(g[1])}</a>: {e(g[6])}</li>' for g in GAMES
+        f'<li><a href="/{g[0]}/">{e(g[1])}</a>: {e(g[6])}</li>' for g, _ in games
     )
     page(
         "",
-        "Save file analyzer for FromSoftware, Bloodborne, Satisfactory and The Witcher",
-        "Read a game save file in your browser: Dark Souls, Dark Souls II and III, Elden Ring, Sekiro, Bloodborne, Satisfactory, The Witcher. Nothing is uploaded.",
+        "Save file analyzer for FromSoftware games, Skyrim, Minecraft, Terraria and more",
+        "Read a game save file in your browser: Dark Souls, Elden Ring, Sekiro, Bloodborne, The Witcher, Skyrim, Minecraft, Terraria, Factorio and more. Nothing is uploaded.",
         f"<h1>Save file analyzer</h1><p>Pick a game, drop its save file in, read the whole playthrough. Parsed in your tab, never uploaded.</p><ul>{items}</ul>",
         [
             {
