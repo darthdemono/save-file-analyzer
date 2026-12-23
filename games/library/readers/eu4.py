@@ -7,6 +7,17 @@ from pathlib import Path
 from lib import paradox as P
 from lib.common import SaveError, bullets, table
 
+
+def words(v):
+    """Game ids as words, comma lists piece by piece: naval_supplies -> Naval supplies. Other values pass through."""
+    if not isinstance(v, str):
+        return v
+    return ", ".join(p.replace("_", " ")[:1].upper() + p.replace("_", " ")[1:] for p in v.split(", "))
+
+
+def wcol(rows, *idx):
+    return [tuple(words(v) if j in idx else v for j, v in enumerate(r)) for r in rows]
+
 NAME = "Europa Universalis IV"
 SUFFIXES = (".eu4",)
 _TAIL = "Paradox Interactive/Europa Universalis IV*/save games"
@@ -257,6 +268,9 @@ def read(path):
     return json.loads(cached.read_text())
 
 
+SHARED = ("DLC and mods", "Not decoded", "Largest countries in the world")
+
+
 def md(m):
     s = m["summary"]
     L = [f"# EU4: {m['countryName']} ({m['player']}), {m['date']}", "", f"_Source: `{m['file']}`_", "", "## At a glance", ""]
@@ -273,9 +287,9 @@ def md(m):
                   ("Countries alive", m["alive"]), ("Multiplayer", m["multiplayer"])])
     if m["reforms"]:
         L += ["## Government reforms", "", ", ".join(map(str, m["reforms"])), ""]
-    L += [f"## Idea groups ({len(m['ideas'])})", ""] + table(["Group", "Ideas unlocked"], m["ideas"])
+    L += [f"## Idea groups ({len(m['ideas'])})", ""] + table(["Group", "Ideas unlocked"], wcol(m["ideas"], 0))
     L += [f"## Provinces owned ({len(m['provinces'])})", ""]
-    L += table(["Province", "Tax", "Production", "Manpower", "Total", "Trade good", "Religion", "Culture"], m["provinces"])
+    L += table(["Province", "Tax", "Production", "Manpower", "Total", "Trade good", "Religion", "Culture"], wcol(m["provinces"], 5, 6, 7))
     for title, column in (("trade good", 5), ("religion", 6), ("culture", 7)):
         groups = {}
         for p in m["provinces"]:
@@ -283,9 +297,9 @@ def md(m):
             entry[0] += 1
             entry[1] += num(p[4])
         L += [f"### Provinces by {title}", ""]
-        L += table([title.capitalize(), "Provinces", "Development"], [(k, n, round(d, 1)) for k, (n, d) in sorted(groups.items(), key=lambda kv: -kv[1][1])])
-    L += [f"## Armies ({len(m['armies'])})", ""] + table(["Army", "Regiments", "Types"], m["armies"])
-    L += [f"## Navies ({len(m['navies'])})", ""] + table(["Navy", "Ships", "Types"], m["navies"])
+        L += table([title.capitalize(), "Provinces", "Development"], [(words(k), n, round(d, 1)) for k, (n, d) in sorted(groups.items(), key=lambda kv: -kv[1][1])])
+    L += [f"## Armies ({len(m['armies'])})", ""] + table(["Army", "Regiments", "Types"], wcol(m["armies"], 2))
+    L += [f"## Navies ({len(m['navies'])})", ""] + table(["Navy", "Ships", "Types"], wcol(m["navies"], 2))
     L += [f"## Wars involving {m['player']} ({len(m['wars'])})", ""]
     L += table(["War", "Side", "From", "To", "Attackers", "Defenders"],
                [(w["name"], w["side"], w["from"], "ongoing" if w["active"] else w["to"], ", ".join(map(str, w["attackers"])), ", ".join(map(str, w["defenders"]))) for w in m["wars"]])
@@ -299,7 +313,7 @@ def md(m):
     L += [f"## Country history ({len(m['history'])})", ""] + table(["Date", "Event", "Detail"], m["history"])
     L += ["## Largest countries in the world", ""]
     L += table(["Country", "Development", "Income", "Treasury", "Prestige", "Tech", "Religion"],
-               [(c["tag"], c["development"], c["income"], c["treasury"], c["prestige"], c["tech"], c["religion"]) for c in m["top"]])
+               wcol([(c["tag"], c["development"], c["income"], c["treasury"], c["prestige"], c["tech"], c["religion"]) for c in m["top"]], 6))
     L += [f"## Every recorded value of {m['player']}", ""] + table(["Field", "Value"], sorted(m["fields"].items()))
     L += ["## DLC and mods", "", ", ".join(map(str, m["dlc"])) or "_no DLC_", "", ", ".join(m["mods"]) or "_no mods_", ""]
     L += ["## Not decoded", "",

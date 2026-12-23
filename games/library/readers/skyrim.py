@@ -2,7 +2,7 @@
 import datetime, struct, zlib
 from collections import Counter
 
-from lib.common import Cur, SaveError, bullets, table, when
+from lib.common import Cur, SaveError, bullets, n, table, when
 
 NAME = "The Elder Scrolls V: Skyrim"
 SUFFIXES = (".ess",)
@@ -229,6 +229,14 @@ def _player(c, flags, ref, source):
     return p
 
 
+def play_time(raw):
+    """"hhh.mm.ss" from the save -> "12h 25m"; anything else is shown as it is."""
+    parts = str(raw).split(".")
+    if len(parts) == 3 and all(p.isdigit() for p in parts):
+        return f"{int(parts[0])}h {int(parts[1]):02d}m"
+    return raw
+
+
 def md(m):
     L = [f"# Skyrim save: {m['name']}, level {m['level']}", "", f"_Source: `{m['file']}`_", ""]
     st = {a: v for _, a, v in m["stats"]}
@@ -243,8 +251,8 @@ def md(m):
                     ("Bounty owed, all holds", bounty)])
     L += ["## Character", ""]
     L += bullets([("Edition", m["edition"]), ("Save number", m["saveNumber"]), ("Race", m["race"]), ("Sex", m["sex"]),
-                  ("Level", m["level"]), ("Experience to next level", f"{m['xp']} of {m['xpNext']}"),
-                  ("Location", m["location"]), ("Play time (hours.minutes.seconds)", m["gameDate"]),
+                  ("Level", m["level"]), ("Experience to next level", f"{n(m['xp'])} of {n(m['xpNext'])}"),
+                  ("Location", m["location"]), ("Play time", play_time(m["gameDate"])),
                   ("Saved (UTC)", m["savedUtc"])])
     if m["where"]:
         w = m["where"]
