@@ -6,7 +6,7 @@
   save_to_md.py <game> FOLDER... [-o ...]   every save under the folders, as one history
   save_to_md.py <game> --publish DIR        write <game>_playthrough.md and (combined).md into DIR
 """
-import argparse, importlib, json, os, sys
+import argparse, importlib, json, os, re, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -61,13 +61,20 @@ def newest_report(reader, files):
     raise SaveError(f"no readable save: {error}")
 
 
+def current_state(reader, files, history):
+    """Like the FromSoftware timelines: the newest state in full first, then the history. Headings move one level down."""
+    now = re.sub(r"(?m)^(#{1,5}) ", r"#\1 ", newest_report(reader, files))
+    title, _, rest = history.partition("\n")
+    return f"{title}\n\n# Part 1: current state\n\n{now.rstrip()}\n\n# Part 2: timeline\n\n{rest.lstrip()}"
+
+
 def publish(reader, key, out_dir):
     files = saves(reader)
     if not files:
         raise SaveError("no saves found")
     block, out = about(reader, files), Path(out_dir)
     for name, text in ((f"{key}_playthrough.md", newest_report(reader, files)),
-                       (f"{key}_playthrough(combined).md", combined(reader, files))):
+                       (f"{key}_playthrough(combined).md", current_state(reader, files, combined(reader, files)))):
         if text:
             (out / name).write_text(with_about(text, block))
             print(f"{out / name}: {(out / name).stat().st_size:,} bytes")
@@ -79,10 +86,9 @@ def browse(game, folder):
     files = saves(reader, [folder])
     if not files:
         raise SaveError(f"no {reader.NAME} save among these files")
-    parts = [newest_report(reader, files) or ""]
     if len(files) > 1:
-        parts.append(combined(reader, files))
-    return "\n".join(p for p in parts if p)
+        return current_state(reader, files, combined(reader, files))
+    return newest_report(reader, files)
 
 
 def main():

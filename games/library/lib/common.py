@@ -1,4 +1,4 @@
-"""Shared helpers: binary cursor, Markdown tables, save discovery, combined report."""
+"""Shared helpers: binary cursor, Markdown tables, save discovery, combined report (charts, journey, history)."""
 import glob, os, struct, time, zipfile
 
 
@@ -115,8 +115,77 @@ def find(roots, suffixes):
     return sorted(out, key=mtime)
 
 
+def scalar(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def chart(title, labels, values):
+    step = max(1, len(values) // 40)  # mermaid cannot draw hundreds of points; keep about forty, newest included
+    pick = sorted({*range(0, len(values), step), len(values) - 1})
+    return ["```mermaid", "xychart-beta", f'  title "{title}"', '  x-axis "save, oldest first" [' + ", ".join(str(labels[i]) for i in pick) + "]",
+            "  line [" + ", ".join(f"{values[i]:.6g}" for i in pick) + "]", "```", ""]
+
+
+def journey(rows):
+    """One box per stretch of saves in which no tracked column moved, joined in time order."""
+    stretches = []
+    for t, _, cols in rows:
+        if stretches and stretches[-1][2] == cols:
+            stretches[-1][1], stretches[-1][3] = t, stretches[-1][3] + 1
+        else:
+            stretches.append([t, t, cols, 1])
+    return stretches
+
+
+def stretch_table(head, stretches):
+    body = [[when(a) + (f" to {when(b)}" if count > 1 else ""), count, *[cols.get(h) for h in head]] for a, b, cols, count in stretches]
+    return table(["When (file time)", "Saves", *head], body)
+
+
+def run_section(run, rows, firsts):
+    head = list(dict.fromkeys(k for r in rows for k in r[2]))
+    stretches = journey(rows)
+    L = [f"## {run}", "", f"{len(rows)} save{'s' if len(rows) != 1 else ''}, {when(rows[0][0])} to {when(rows[-1][0])}.", ""]
+    if len(rows) > 1:
+        changed = []
+        for h in head:
+            first, last = rows[0][2].get(h), rows[-1][2].get(h)
+            if first != last:
+                delta = scalar(first) is not None and scalar(last) is not None
+                changed.append((h, first, last, f"{last - first:+,.6g}" if delta else ""))
+        L += ["### From first save to last", ""] + table(["Figure", "First", "Last", "Change"], changed)
+        labels = range(1, len(rows) + 1)  # dates repeat, and mermaid merges equal labels
+        charts = []
+        for h in head:
+            if "#" in h:  # a save or slot number is a label, not a quantity
+                continue
+            values = [scalar(r[2].get(h)) for r in rows]
+            if None not in values and len(set(values)) > 1:
+                charts += chart(h, labels, values)
+            if charts.count("xychart-beta") == 6:
+                break
+        if charts:
+            L += ["### Over time", ""] + charts
+    if 2 < len(stretches) <= 40:
+        L += ["### Journey", "", "```mermaid", "flowchart TD"]
+        for i, (a, b, cols, count) in enumerate(stretches):
+            facts = "<br/>".join(f"{h} {n(v)}".replace('"', "'") for h, v in list(cols.items())[:4] if v not in (None, ""))
+            L.append(f'  n{i}["{when(a)}<br/>{count} save{"s" if count > 1 else ""}<br/>{facts}"]')
+        L += [f"  n{i} --> n{i + 1}" for i in range(len(stretches) - 1)] + ["```", ""]
+    L += ["### Progression", "", "Saves in which none of these figures moved share a row.", ""] + stretch_table(head, stretches)
+    start = rows[0][1]
+    for cat, names in firsts.items():
+        if not names:
+            continue
+        new = [(name, when(t), f) for name, (t, f) in sorted(names.items(), key=lambda kv: (kv[1][0], str(kv[0]))) if f != start]
+        L += [f"### {cat}: {len(names)} seen", "", f"{len(names) - len(new)} already present in the first save.", ""]
+        if new:
+            L += table([cat, "First seen", "In save"], new)
+    return L
+
+
 def combined(reader, paths):
-    """One document over many saves: per-run progression table and when each thing first appeared.
+    """One document over many saves: per run, what changed, charts, a journey, progression and first appearances.
     reader.row(model) -> (run name, {column: value}); reader.seen(model) -> {category: names}."""
     runs, firsts, failed, newest = {}, {}, [], None
     for path in paths:
@@ -135,20 +204,19 @@ def combined(reader, paths):
         newest = (mt, path, run)
     if not newest:
         raise SaveError("no readable save: " + "; ".join(f"{a}: {b}" for a, b in failed[:5]))
+    for rows in runs.values():
+        rows.sort(key=lambda r: r[0])
+    ordered = sorted(runs.items(), key=lambda kv: kv[1][-1][0])
     L = [f"# {reader.NAME}: history of every save", ""]
     L += bullets([("Saves read", sum(map(len, runs.values()))), ("Saves not readable", len(failed)),
                   ("Runs", len(runs)), ("Newest save", f"{base(newest[1])} ({when(newest[0])})")])
-    for run, rows in sorted(runs.items(), key=lambda kv: kv[1][-1][0]):
-        rows.sort(key=lambda r: r[0])
-        head = list(dict.fromkeys(k for r in rows for k in r[2]))
-        L += [f"## {run}", "", f"{len(rows)} saves, {when(rows[0][0])} to {when(rows[-1][0])}.", "", "### Progression", ""]
-        L += table(["File time", "File", *head], [[when(t), f, *[c.get(h) for h in head]] for t, f, c in rows])
-        for cat, names in firsts.get(run, {}).items():
-            start = rows[0][1]
-            new = [(name, when(t), f) for name, (t, f) in sorted(names.items(), key=lambda kv: (kv[1][0], str(kv[0]))) if f != start]
-            L += [f"### {cat}: {len(names)} seen", "", f"{len(names) - len(new)} already present in the first save.", ""]
-            if new:
-                L += table([cat, "First seen", "In save"], new)
+    L += ["A save carries no promise about when something happened: a thing is dated to the first save it appears in.", ""]
+    if len(runs) > 1:
+        L += ["## Runs at a glance", ""]
+        L += table(["Run", "Saves", "First save", "Last save"],
+                   [(run, len(rows), when(rows[0][0]), when(rows[-1][0])) for run, rows in ordered])
+    for run, rows in ordered:
+        L += run_section(run, rows, firsts.get(run, {}))
     if failed:
         L += ["## Not readable", ""] + table(["File", "Why"], failed)
     return "\n".join(L).rstrip() + "\n"
