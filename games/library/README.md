@@ -48,6 +48,12 @@ Python 3.14 standard library, plus `cryptography` for Terraria characters and Ph
 | Warframe | `warframe` | `EE.cfg` | Settings and key bindings; account sections are left out | Mastery, gear and missions are on the game's servers |
 | Cell to Singularity | `celltosingularity` | `savedGames.gd` (Android) | Play time, ascensions, every tree node owned, missions, milestones, achievements, balances | Display names of nodes; which currency each balance is |
 | Unciv | `unciv` | files in `SaveFiles` | Cities and their buildings, units, research, policies, ranking history turn by turn | Map tiles |
+| 2048 | `game2048` | gameData (cloud copy) | Scores per board size and the board in play | Nothing further in the file |
+| Plague Inc. | `plagueinc` | plague_save (cloud copy) | Speed-run figures and modifiers | Per-disease campaign progress |
+| Bio Inc. | `bioinc` | BioInc (cloud copy) | Every stage with stars and scores, the case in progress | Condition names beyond their ids |
+| Cut the Rope: Magic | `cuttheropemagic` | 0 (cloud copy) | Games played, levels per box, achievements, counters | What the level status bits mean |
+| Dead Effect 2 | `deadeffect2` | cloudsave_N (cloud copy) | Character, inventory, abilities, missions, combat statistics | Item display names |
+| Google Play Games profile | `playgames` | Games folder of a Takeout | Every game on the account: first and last played, achievements, scores, cloud saves | Game progress itself |
 
 ## Name tables
 

@@ -204,6 +204,18 @@ LIBRARY = [
      "The Android save, copied off the phone."),
     ("unciv", "unciv", "Unciv", "a file in SaveFiles", r"Android\data\com.unciv.app\files\SaveFiles", None,
      "Plain and compressed saves."),
+    ("game2048", "2048", "2048", "gameData (cloud copy)", r"Play Games cloud save", None,
+     "A Play Games cloud save, from Google Takeout."),
+    ("plagueinc", "plague-inc", "Plague Inc.", "plague_save (cloud copy)", r"Play Games cloud save", None,
+     "A Play Games cloud save, from Google Takeout."),
+    ("bioinc", "bio-inc", "Bio Inc.", "BioInc (cloud copy)", r"Play Games cloud save", None,
+     "A Play Games cloud save, from Google Takeout."),
+    ("cuttheropemagic", "cut-the-rope-magic", "Cut the Rope: Magic", "0 (cloud copy)", r"Play Games cloud save", None,
+     "A Play Games cloud save, from Google Takeout."),
+    ("deadeffect2", "dead-effect-2", "Dead Effect 2", "cloudsave_N (cloud copy)", r"Play Games cloud save", None,
+     "A Play Games cloud save, from Google Takeout."),
+    ("playgames", "google-play-games", "Google Play Games profile", "Games folder of a Takeout", r"Takeout\Google Play Games Services\Games", None,
+     "Pick the Games folder from your Google Takeout."),
 ]
 LOCAL_ONLY = {"eu4_tokens.json", "factorio.json", "frostpunk_names.json", "lol.json", "falloutshelter.json", "subnautica.json", "masseffect.json", "ck2_names.json"}  # name tables built from a player's own game files
 CSS = "body{background:#08070a;color:#e8e4dc;font:17px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:2rem 1rem}a{color:#d9b96a}code{background:#1a181d;padding:.1em .35em;border-radius:3px}.go{display:inline-block;margin:1rem 0;padding:.7rem 1.2rem;background:#d9b96a;color:#08070a;border-radius:4px;text-decoration:none;font-weight:600}nav a{margin-right:1rem}footer{margin-top:3rem;font-size:.85rem;opacity:.7}"

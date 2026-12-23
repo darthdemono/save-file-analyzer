@@ -131,3 +131,10 @@ JSON, either plain or gzip then base64. The ranking history letters are `Ranking
 
 From public sample saves: a 552 byte Uplay header (length 0x224, then a UTF-16 timestamp), the bytes `CC DD EE FF`, then
 data encrypted in 8 byte blocks with no chaining, so equal plaintext blocks give equal ciphertext. The key is not known here.
+
+## Play Games cloud saves (Google Takeout)
+
+`Google Play Games Services/Games/<game>/Saved Games/<slot>/Data.bin`, with the last-modified time in `Metadata.html`.
+The bytes are whatever the game wrote: 2048 and Cell to Singularity a .NET stream, Dead Effect 2 UTF-16 JSON, Plague Inc.
+JSON preferences, Bio Inc. AMF3 sections holding nested AMF3 (`lib/amf3.py`), Cut the Rope: Magic a Java `TreeMap`
+(`lib/javaser.py`, no class is loaded), Fallout Shelter the same encrypted text as its `.sav` (`.sv2`).
