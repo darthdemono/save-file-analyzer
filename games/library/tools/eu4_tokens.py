@@ -207,6 +207,19 @@ def by_key(doc, block):
     return {str(k): v for k, v in doc.items(block) if k is not None and isinstance(v, P.Block)}
 
 
+def past(doc, country):
+    """{(date, key): value} of one country's history; what happened before the start is the same in every campaign."""
+    out = {}
+    history = by_key(doc, country).get("history")
+    for k, v in doc.items(history) if history else []:
+        if isinstance(v, P.Block) and dated(k):
+            stamp = P.date(k) if isinstance(k, int) else str(k)
+            out.update({(stamp, str(kk)): vv for kk, vv in doc.items(v) if kk is not None})
+        elif k is not None:
+            out[("", str(k))] = v
+    return out
+
+
 def by_position(texts, binaries, names):
     """A second method that needs no scoring: find the same country, trade node or relation in a text and a binary save."""
     votes = collections.defaultdict(collections.Counter)
@@ -223,6 +236,12 @@ def by_position(texts, binaries, names):
             both = sorted(set(tc) & set(bc), key=lambda x: -(bc[x][1] - bc[x][0]))[:40]
             for tag in both:
                 walk(bdoc, bc[tag], tdoc, tc[tag], votes, names, 1)
+            for tag in set(tc) & set(bc):  # values that are names themselves, such as a government or a culture
+                ours = past(tdoc, tc[tag])
+                for key, value in past(bdoc, bc[tag]).items():
+                    other = ours.get(key)
+                    if isinstance(value, P.Tok) and isinstance(other, str) and re.match(r"^[a-z][a-z0-9_]*$", other):
+                        votes[int(value)][other] += 1
             nodes = lambda d, top: {anchor(d, v): v for _, v in d.items(top["trade"]) if isinstance(v, P.Block)}
             tn, bn = nodes(tdoc, ttop), nodes(bdoc, btop)
             for name in set(tn) & set(bn):
