@@ -28,7 +28,7 @@ Python 3.14 standard library, plus `cryptography` for Terraria characters and Ph
 | GTA Vice City | `gtavc` | `GTAVCsfN.b` | Completion, statistics, weapons, garages, gangs | Script state |
 | Rebel Galaxy | `rebelgalaxy` | `.zbs` | Header, ship, weapons, credits, named records | Cargo, upgrades, faction standing |
 | Offworld Trading Company | `offworld` | `SaveGame.bin` and profile files | Setup, names, statistics, scenarios, replays | Money, stockpiles and buildings |
-| Tomb Raider (2013) | `tombraider` | `saveN.dat` | Completion, play time, difficulty, level | Weapons, skills and collectibles (stored as bare numbers) |
+| Tomb Raider (2013) | `tombraider` | `saveN.dat`, `lastcamp.dat` | Completion, play time, area, weapons and ammunition, the 40 weapon upgrades, rope ascender, story objectives passed | Skills, relics, documents, GPS caches, challenges, tombs, camps; objective names |
 | Phasmophobia | `phasmophobia` | `SaveFile.txt` | Level, money, statistics, ghosts, equipment, loadouts | Map names (numbers only); other players' names are left out on purpose |
 | Mass Effect Legendary Edition | `masseffect` | `GamerProfile.pcsav` | Mass Effect 1 local profile | Career saves: none were available |
 
