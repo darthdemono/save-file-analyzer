@@ -1,7 +1,7 @@
 import base64, gzip, json, os, struct, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from lib import nrbf
+from lib import amf3, javaser, nrbf
 from lib.common import SaveError
 from save_to_md import load, saves
 
@@ -62,6 +62,47 @@ class Unciv(unittest.TestCase):
             for f in found:
                 m = reader.read(f)
                 self.assertEqual((m["units"]["Warrior"], m["history"][1]), (1, {"Score": 4, "Population": 2}))
+
+
+def jstr(text):
+    return b"t" + struct.pack(">H", len(text)) + text.encode()
+
+
+class Formats(unittest.TestCase):
+    def test_amf3(self):
+        self.assertEqual(amf3.load(b"\x0a\x0b\x01\x03a\x04\x05\x03b\x06\x00\x01"), {"a": 5, "b": "a"})
+        for bad in (b"\x0a\x0b", b"\x09\xff\xff\xff\xff", b"\x0a\x02"):
+            with self.assertRaises(SaveError):
+                amf3.load(bad)
+
+    def test_java_map(self):
+        name = "java.util.TreeMap"
+        data = (b"\xac\xed\x00\x05sr" + struct.pack(">H", len(name)) + name.encode() + bytes(8) + b"\x03\x00\x01L"
+                + struct.pack(">H", 10) + b"comparator" + jstr("Ljava/util/Comparator;") + b"xp"
+                + b"pw\x04\x00\x00\x00\x01" + jstr("k") + jstr("v") + b"x")
+        self.assertEqual(javaser.load(data), {"k": "v"})
+        with self.assertRaises(SaveError):
+            javaser.load(data[:30])
+
+
+class PlayGames(unittest.TestCase):
+    def test_account(self):
+        page = lambda head, row: "<table><tr>" + "".join(f"<th>{h}</th>" for h in head) + "</tr><tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr></table>"
+        with tempfile.TemporaryDirectory() as d:
+            game = os.path.join(d, "a@example.com", "Takeout", "Google Play Games Services", "Games", "Puzzle")
+            os.makedirs(game)
+            activity = "<table><tr><th>Field</th><th>Value</th></tr><tr><td>Time Last Played</td><td>2020-01-02T00:00:00Z</td></tr></table>"
+            for name, text in (("Activity.html", activity),
+                               ("Achievements.html", page(("Name", "State", "Date Last Updated"), ("First", "Unlocked", "2020-01-02T00:00:00Z")))):
+                with open(os.path.join(game, name), "w") as fh:
+                    fh.write(text)
+            reader = load("playgames")
+            found = saves(reader, [d])
+            self.assertEqual(len(found), 1)
+            text = "\n".join(reader.md(reader.read(found[0])))
+            self.assertIn("| Puzzle |", text)
+            self.assertIn("02-01-2020", text)
+            self.assertNotIn("a@example.com", text + reader.history(found))
 
 
 if __name__ == "__main__":
