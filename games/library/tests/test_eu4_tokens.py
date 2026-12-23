@@ -24,5 +24,12 @@ class ByShape(unittest.TestCase):
         self.assertEqual(names, {1: "royal_marriage", 4: "military_access"})
 
 
+class Past(unittest.TestCase):
+    def test_dated_and_undated_history_values(self):
+        doc = P.Text(b"AAA={ history={ government=monarchy 1400.1.1={ religion=sunni } } }")
+        country = dict(doc.items(doc.root))["AAA"]
+        self.assertEqual(T.past(doc, country), {("", "government"): "monarchy", ("1400.1.1", "religion"): "sunni"})
+
+
 if __name__ == "__main__":
     unittest.main()
