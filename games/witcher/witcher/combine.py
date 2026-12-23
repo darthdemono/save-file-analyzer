@@ -1,4 +1,5 @@
 """A folder of saves -> one history: snapshots in slot order, forks, first-appearance tables, charts."""
+import hashlib
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,10 +24,15 @@ def collect(paths, db):
     files = []
     for p in map(Path, paths):
         files += sorted(p.rglob("*" + SUFFIX)) if p.is_dir() else [p]
-    snaps, skipped = [], []
+    snaps, skipped, seen = [], [], set()
     for f in files:
+        data = f.read_bytes()
+        digest = hashlib.sha256(data).digest()
+        if digest in seen:  # the same save copied into a second folder is one save
+            continue
+        seen.add(digest)
         try:
-            m = tw1.summarize(container.read(f.read_bytes()), db)
+            m = tw1.summarize(container.read(data), db)
         except WitcherError:
             skipped.append(f.name); continue
         m["file"], m["bytes"], m["mtime"] = f.name, f.stat().st_size, int(f.stat().st_mtime)
