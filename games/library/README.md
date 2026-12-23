@@ -25,7 +25,7 @@ Python 3.14 standard library, plus `cryptography` for Terraria characters and Ph
 | Frostpunk | `frostpunk` | `.save` | Scenario, day, society, resources, buildings, laws | Names need a table built from your install |
 | Anno 1404, Venice | `anno1404` | `.sww` | Players, islands, population, buildings, stocks | Terrain, walking units, opponent planning |
 | Banished | `banished` | `.sav` | Town, citizens, buildings, stocks, weather | Terrain, sound and animation state |
-| GTA Vice City | `gtavc` | `GTAVCsfN.b` | Completion, statistics, weapons, garages, gangs | Script state |
+| GTA Vice City | `gtavc` | `GTAVCsfN.b` | Completion checklist (done and to go), statistics, weapons, garages, gangs | Script state |
 | Rebel Galaxy | `rebelgalaxy` | `.zbs` | Ship, weapons, credits, contracts sorted by kind with rewards, sectors, stations by type, ships by maker | Cargo, upgrades, faction standing |
 | Offworld Trading Company | `offworld` | `SaveGame.bin` and profile files | Setup, names, statistics, scenarios, replays | Money, stockpiles and buildings |
 | Tomb Raider (2013) | `tombraider` | `saveN.dat`, `lastcamp.dat` | Completion, play time, area, weapons and ammunition, the 40 weapon upgrades, rope ascender, story objectives passed | Skills, relics, documents, GPS caches, challenges, tombs, camps; objective names |
