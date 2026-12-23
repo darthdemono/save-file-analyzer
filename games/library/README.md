@@ -15,7 +15,7 @@ Python 3.14 standard library, plus `cryptography` for Terraria characters and Ph
 |---|---|---|---|---|
 | Skyrim LE and SE | `skyrim` | `.ess` | Character, skills, general statistics, plugins and the other header and global data | Levels gained in play on the character record, most change forms |
 | Terraria, tModLoader | `terraria` | `.plr` `.wld` `.tplr` `.twld` | Characters with inventory; worlds with progress, chests and NPCs | Tile map contents |
-| Factorio | `factorio` | save `.zip` | Version, scenario, mods, mod settings, mod script data | The map data: entities, research, production, play time |
+| Factorio | `factorio` | save `.zip` | Play time, research and queue, science and production totals, things placed and lost, enemies killed, evolution, Milestones mod goals, mods and settings | Positions of entities, inventories, other planets' statistics, power and pollution history, achievements |
 | Minecraft Java | `minecraft` | world folder | World, players, inventory, statistics, advancements | Chunk contents and mod-specific data |
 | Civilization VI | `civ6` | `.Civ6Save` | Setup, mods, every civilization and city (citizens, buildings, wonders), research, government, units, city-state envoys, wars, great people, historic moments, per-turn history since turn 1, map | Current production, per-city yields, religion followers, loyalty, unit experience |
 | Europa Universalis IV | `eu4` | `.eu4` | Countries, economy, armies, provinces, wars | Binary saves need a token table built from your own saves |
@@ -34,7 +34,7 @@ Python 3.14 standard library, plus `cryptography` for Terraria characters and Ph
 
 ## Name tables
 
-`db/` holds tables the readers need, each built by a script in `tools/`. `eu4_tokens.json` and `frostpunk_names.json` come out of your own saves and install, so they are not committed and the web page does without them.
+`db/` holds tables the readers need, each built by a script in `tools/`. `eu4_tokens.json`, `frostpunk_names.json` and `factorio.json` come out of your own saves and install, so they are not committed; the readers work without them. `python3 tools/factorio_names.py <Factorio>/data <mod zips folder>` builds the Factorio one.
 
 ## Browser page
 
