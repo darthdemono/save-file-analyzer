@@ -122,7 +122,7 @@ def _wars(doc, root, tag_at, ours_tags, now):
             if us not in (att["country"], dfn["country"]):
                 continue
             result = b.get("result", b.get("field_28fb"))
-            attacker_won = result is True or str(result) in ("yes", "field_284b")
+            attacker_won = result is True or str(result) == "yes"
             won = attacker_won == (att["country"] == us)
             won_n, lost_n = won_n + won, lost_n + (not won)
             ours, theirs = (att, dfn) if att["country"] == us else (dfn, att)
@@ -210,13 +210,12 @@ def _share(part, whole):
     return round(100 * part / whole, 1) if whole else 0
 
 
-def _advice(t, ledger):
+def _record(t, ledger):
     out = []
     wars, battles = t["wars"], t["battles"]
     lost = sum(w["menLost"] for w in wars)
     if lost:
-        share = _share(sum(w["attrition"] for w in wars), lost)
-        out.append(("Land losses to attrition", f"{share}%" + (": keep armies under the province supply limit" if share > 40 else "")))
+        out.append(("Land losses to attrition", f"{_share(sum(w['attrition'] for w in wars), lost)}%"))
     if battles:
         out.append(("Battles won", f"{sum(b['won'] for b in battles)} of {len(battles)}"))
     first, last = day(t["start"])[0], day(t["now"])[0]
@@ -234,8 +233,7 @@ def _advice(t, ledger):
         out.append(("Longest stretch without gaining a province", f"{gap} years, {since} to {since + gap}"))
     spent = [_num(v) for v in ledger.get("totalexpensetable", [])]
     if len(spent) > 1 and sum(spent):
-        share = _share(spent[1], sum(spent))
-        out.append(("Interest in lifetime spending", f"{share}%" + (": avoid carrying loans" if share > 5 else "")))
+        out.append(("Interest in lifetime spending", f"{_share(spent[1], sum(spent))}%"))
     for key, label in (("provincesRank", "Province rank"), ("incomeRank", "Income rank")):
         ranked = [(r[key], r["year"]) for r in t["yearly"] if r[key]]
         if ranked:
@@ -243,7 +241,7 @@ def _advice(t, ledger):
             out.append((label, f"best {best} in {year}, latest {ranked[-1][0]} in {ranked[-1][1]}"))
     if t["rulers"]:
         skill = sum(sum(r[2:]) for r in t["rulers"]) / len(t["rulers"])
-        out.append(("Average ruler skill (ADM+DIP+MIL)", f"{round(skill, 1)} (luck, not choice)"))
+        out.append(("Average ruler skill (ADM+DIP+MIL)", round(skill, 1)))
     return out
 
 
@@ -278,10 +276,10 @@ def _timeline(t):
     return L
 
 
-def _territory(t):
+def _territory(t, country):
     groups = {}
     for stamp, change, other, name in t["changes"]:
-        groups.setdefault((stamp, change, other), []).append(name)
+        groups.setdefault((stamp, change, country(other) if other else other), []).append(name)
     rows = [(*key, len(n), ", ".join(n[:8]) + (f" +{len(n) - 8}" if len(n) > 8 else "")) for key, n in groups.items()]
     return table(["Date", "Change", "Other country", "Count", "Provinces"], rows) if rows else []
 
@@ -309,16 +307,16 @@ def _money(ledger):
     return L
 
 
-def md(t, ledger, words):
-    """Every campaign section, in reading order; empty ones are left out. words() turns game ids into words."""
+def md(t, ledger, words, country=str):
+    """Every campaign section, in reading order; empty ones are left out. words() names game ids, country() tags."""
     wars = [(w["name"], w["from"], w["to"] or "ongoing", w["side"], w["result"], f"{w['won']}-{w['lost']}", w["menLost"],
-             w["attrition"], w["enemyLost"], ", ".join(w["enemies"])) for w in t["wars"]]
+             w["attrition"], w["enemyLost"], ", ".join(map(country, w["enemies"]))) for w in t["wars"]]
     costly = sorted((b for b in t["battles"] if not b["naval"] and b["ours"]), key=lambda b: -b["ours"])[:10]
     costly = [(b["date"], b["name"], b["war"], b["ours"], b["theirs"], "yes" if b["won"] else "no") for b in costly]
-    advice = _advice(t, ledger)
-    return (_section("Where to improve", bullets(advice) if advice else [])
+    record = _record(t, ledger)
+    return (_section("Campaign record", bullets(record) if record else [])
             + _section("Timeline", _timeline(t))
-            + _section("Territory changes", _territory(t))
+            + _section("Territory changes", _territory(t, country))
             + _section(f"Wars ({len(wars)})", table(["War", "From", "To", "Side", "Result", "Battles won-lost", "Our men lost",
                                                      "Of which attrition", "Enemy men lost", "Enemies"], wars) if wars else [])
             + _section("Costliest battles", table(["Date", "Battle", "War", "Our losses", "Their losses", "Won"], costly) if costly else [])

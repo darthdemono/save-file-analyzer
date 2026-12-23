@@ -50,7 +50,7 @@ class Timeline(unittest.TestCase):
         self.assertEqual([r[1] for r in t["rulers"]], ["First", "Second"])
         self.assertEqual(t["ideas"], [["1455.1.1", "some_idea"]])
         text = "\n".join(eu4.md(m))
-        for heading in ("Where to improve", "Timeline", "Territory changes", "Wars (1)", "Costliest battles", "Money"):
+        for heading in ("Campaign record", "Timeline", "Territory changes", "Wars (1)", "Costliest battles", "Money"):
             self.assertIn("## " + heading, text)
         self.assertIn("Interest in lifetime spending:** 20.0%", text)
 
