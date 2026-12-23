@@ -148,4 +148,15 @@ Verified on real binary saves and against the open-source `eu4save` crate (rakal
 - Wars: `outcome` 1 white peace, 2 attacker won, 3 defender won. Battle `result` yes = attacker won.
 - `losses.members`: 7 unit types (infantry, cavalry, artillery, heavy, light, galley, transport) x 3 (battle, attrition, other).
 - `ledger` arrays: 19 income and 38 expense slots, order as in `eu4_timeline.py`.
-- The learned token table names artillery `heavy_ship` inside land battles.
+
+## EU4 diplomacy, trade and estates (lib/eu4_world.py, lib/eu4_loc.py)
+
+- Top level `diplomacy`: one block per relation (`first`, `second`, `start_date`, maybe `end_date`); ended links stay in the file.
+- Top level `trade`: one `node` per trade node, keyed inside by country tag. An entry with `type` 1 earns by steering (inferred).
+- Country `estate`, `loan`, `active_policy`, `rival` blocks. Names come from the game install's `localisation` folder.
+
+## EU4 binary field names (tools/eu4_tokens.py)
+
+Ids are learned from your own saves in three passes: aligning whole trees, then matching the same country, trade node
+or relation in a text and a binary save, then telling relation kinds apart by their fields and how common they are.
+No single pass is enough: the first guesses some names wrong, and the second may take them back.
