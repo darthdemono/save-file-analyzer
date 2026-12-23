@@ -5,6 +5,18 @@ CATEGORIES = (("killed", "Creatures killed"), ("killed_by", "Killed by"), ("mine
               ("used", "Items used or placed"), ("broken", "Tools broken"), ("picked_up", "Items picked up"), ("dropped", "Items dropped"))
 
 
+def words(key):
+    """Game id as words: minecraft:diamond_sword -> Diamond sword. Other values pass through."""
+    if not isinstance(key, str):
+        return key
+    s = key.split(":")[-1].split(".")[-1].replace("_", " ")
+    return s[:1].upper() + s[1:]
+
+
+def wcol(rows, *idx):
+    return [tuple(words(v) if j in idx else v for j, v in enumerate(r)) for r in rows]
+
+
 def _custom(stats):
     """Readable totals from the custom category: ticks to time, centimetres to km, damage in hearts."""
     out = []
@@ -29,16 +41,16 @@ def _player(p):
                   ("Respawn point", p["respawn"]), ("Last death", p["lastDeath"])])
     if p["effects"]:
         L += ["### Active effects", ""] + table(["Effect", "Level", "Seconds"], p["effects"])
-    L += ["### Attributes", ""] + table(["Attribute", "Base"], p["attributes"])
+    L += ["### Attributes", ""] + table(["Attribute", "Base"], wcol(p["attributes"], 0))
     L += [f"### Items ({len(p['items'])} stacks)", ""]
-    L += table(["Where", "Slot", "Item", "Count", "Details"], p["items"])
+    L += table(["Where", "Slot", "Item", "Count", "Details"], wcol(p["items"], 2))
     if stats.get("custom"):
-        L += ["### Lifetime statistics", ""] + table(["Statistic", "Value"], _custom(stats))
+        L += ["### Lifetime statistics", ""] + table(["Statistic", "Value"], wcol(_custom(stats), 0))
     for category, label in CATEGORIES:
         values = stats.get(category)
         if values:
             L += [f"### {label}: {len(values)} kinds, {sum(values.values()):,} in total", ""]
-            L += table(["Name", "Count"], sorted(values.items(), key=lambda kv: (-kv[1], kv[0])))
+            L += table(["Name", "Count"], wcol(sorted(values.items(), key=lambda kv: (-kv[1], kv[0])), 0))
     return L + [f"### Advancements completed ({len(p['advancements'])})", ""] + table(["Advancement", "Completed"], p["advancements"])
 
 
@@ -68,7 +80,7 @@ def md(m):
     for p in m["players"]:
         L += _player(p)
     if m["gamerules"]:
-        L += ["## Game rules", ""] + table(["Rule", "Value"], sorted(m["gamerules"].items()))
+        L += ["## Game rules", ""] + table(["Rule", "Value"], wcol(sorted(m["gamerules"].items()), 0))
     if m["mods"]:
         L += [f"## Mods ({len(m['mods'])})", ""] + table(["Mod", "Version"], m["mods"])
     if m["scores"]:
