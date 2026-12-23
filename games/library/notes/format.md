@@ -116,3 +116,18 @@ A gzipped Recoil demo file, version 5: header, start script, command stream, win
 ## Online games
 
 CS2 convar files are Valve KeyValues, Crossout configs are XML and Warframe's EE.cfg is an INI-like file with nested binding blocks. They hold settings only.
+
+## Cell to Singularity
+
+`savedGames.gd` is a .NET BinaryFormatter stream (published as [MS-NRBF]) holding one `SaveFile` object: dictionaries of
+string variables (`customVars`), tree nodes (`metaVars`, `mainItems`, `dinoItems`, `beyondItems`, `eventItems`) and lists of
+ranks with their missions. `lib/nrbf.py` reads the records into plain dictionaries and instantiates nothing.
+
+## Unciv
+
+JSON, either plain or gzip then base64. The ranking history letters are `RankingType.idForSerialization` in the game's source.
+
+## Far Cry 3 campaign saves (not read)
+
+From public sample saves: a 552 byte Uplay header (length 0x224, then a UTF-16 timestamp), the bytes `CC DD EE FF`, then
+data encrypted in 8 byte blocks with no chaining, so equal plaintext blocks give equal ciphertext. The key is not known here.

@@ -200,6 +200,10 @@ LIBRARY = [
      "Settings and bindings; progress is kept on the game's servers."),
     ("warframe", "warframe", "Warframe", "EE.cfg", r"%LOCALAPPDATA%\Warframe", 230410,
      "Settings and key bindings; progress is kept on the game's servers."),
+    ("celltosingularity", "cell-to-singularity", "Cell to Singularity", "savedGames.gd", r"Android\data\com.computerlunch.evolution\files", None,
+     "The Android save, copied off the phone."),
+    ("unciv", "unciv", "Unciv", "a file in SaveFiles", r"Android\data\com.unciv.app\files\SaveFiles", None,
+     "Plain and compressed saves."),
 ]
 LOCAL_ONLY = {"eu4_tokens.json", "factorio.json", "frostpunk_names.json", "lol.json", "falloutshelter.json", "subnautica.json", "masseffect.json", "ck2_names.json"}  # name tables built from a player's own game files
 CSS = "body{background:#08070a;color:#e8e4dc;font:17px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:2rem 1rem}a{color:#d9b96a}code{background:#1a181d;padding:.1em .35em;border-radius:3px}.go{display:inline-block;margin:1rem 0;padding:.7rem 1.2rem;background:#d9b96a;color:#08070a;border-radius:4px;text-decoration:none;font-weight:600}nav a{margin-right:1rem}footer{margin-top:3rem;font-size:.85rem;opacity:.7}"

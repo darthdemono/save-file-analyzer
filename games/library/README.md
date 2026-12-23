@@ -46,6 +46,8 @@ Python 3.14 standard library, plus `cryptography` for Terraria characters and Ph
 | Counter-Strike 2 | `cs2` | convar and key files | Every setting and changed key | Rank, matches and items are on Valve's servers |
 | Crossout | `crossout` | `user_config.xml` | Every setting and binding | Vehicles and progress are on the game's servers |
 | Warframe | `warframe` | `EE.cfg` | Settings and key bindings; account sections are left out | Mastery, gear and missions are on the game's servers |
+| Cell to Singularity | `celltosingularity` | `savedGames.gd` (Android) | Play time, ascensions, every tree node owned, missions, milestones, achievements, balances | Display names of nodes; which currency each balance is |
+| Unciv | `unciv` | files in `SaveFiles` | Cities and their buildings, units, research, policies, ranking history turn by turn | Map tiles |
 
 ## Name tables
 
