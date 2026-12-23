@@ -2,7 +2,7 @@
 
 No public format description exists. Read here: the header, the player's ship and
 weapons, and every named record (ships, stations, sectors, missions, people)."""
-import os, re, struct, zlib
+import re, struct, zlib
 from collections import Counter
 
 from lib.common import SaveError, base, blob, bullets, duration, mtime, table, when
@@ -94,30 +94,99 @@ def read(path):
             "missions": [(title, text, ", ".join(names)) for text, (title, names) in missions.items()]}
 
 
+KINDS = (("Bounty on a named pirate", r"Bounty|Tyrant|Interloper"), ("Assassination", r"Junk Field|Anonymous|Target|Get "),
+         ("Cargo haul", r"Haul|Delivery| to |Slaves|Organs"), ("Source and deliver order", r"Source Order"), ("Dead drop", r"Drop"),
+         ("Piracy", r"Piracy|Booty|Chop Shop|Contraband"), ("Escort", r"Escort|Bodyguard|Passage"),
+         ("Rescue or distress call", r"Rescue|Distress|Friend|Protection|Extrication"),
+         ("Fight over a mining field", r"\bOre\b"),
+         ("Battle or patrol fight", r"Carnage|Clash|Hunt|Devils|Morass|Bushwhack|Siege|Skirmish|War|Aid|Relief|Attack|Assault|Storm|Swarm|Fleet|Vulnerable|Them"))
+
+
+def post(what):
+    """Station model name such as Asteroidstationneutral2, as a kind of place."""
+    s = re.sub(r"asteroid|station|\d", "", what.lower()).removeprefix("n") if "military" in what.lower() else \
+        re.sub(r"asteroid|station|\d", "", what.lower())
+    return s.replace("smugglingoutpost", "smuggling outpost").replace("guild", " guild").strip().capitalize() or "Station"
+
+
+def kind(title):
+    return next((name for name, pattern in KINDS if re.search(pattern, title)), "Other named contract")
+
+
+def reward(text):
+    """Largest credit figure quoted in the mission text."""
+    return max((int(v.replace(",", "")) for v in re.findall(r"(\d[\d,]*) credits", text)), default=None)
+
+
+def weapon(name):
+    return " ".join(re.sub(r"(?i)(laser|turret)", r" \1 ", name).split()).capitalize()
+
+
+def fleet(ships):
+    """(maker, hull, count) over every ship in the saved world, ghosts counted with their hull."""
+    out = Counter()
+    for (_, path), n in ships.items():
+        hull = path.split(" / ")[-1].replace(" Ghost", "")
+        maker, _, rest = hull.removeprefix("Faction ").partition(" ")
+        out[(maker, rest or "ship")] += n
+    return sorted(((maker, hull, n) for (maker, hull), n in out.items()), key=lambda r: (r[0], -r[2]))
+
+
+def fold(title, body):
+    return ["<details>", f"<summary>{title}</summary>", "", *body, "</details>", ""]
+
+
 def md(m):
-    L = [f"# {NAME}: {base(m['path'])}", ""]
-    L += bullets([("Folder", os.path.dirname(m["path"])), ("File time", when(mtime(m["path"]))),
-                  ("Ship name", m["ship_name"]), ("Ship class", m["ship"][1] if m["ship"] else None),
-                  ("Credits", m["credits"]), ("Play time", duration(m["play_seconds"])), ("Tracked mission", m["tracked"]),
+    missions = [(title or "Message", kind(title), reward(text), who, text) for title, text, who in m["missions"]]
+    offered = [r for _, _, r, _, _ in missions if r]
+    L = [f"# {NAME}: {m['ship_name']}", "", f"_Source: `{base(m['path'])}`_", "", "## At a glance", ""]
+    L += bullets([("Ship", f"{m['ship_name']}, {m['ship'][1].lower() if m['ship'] else 'class unknown'}"), ("Credits", m["credits"]),
+                  ("Play time", duration(m["play_seconds"])),
+                  ("Credits per hour", round(m["credits"] / (m["play_seconds"] / 3600)) if m["play_seconds"] > 60 else None),
+                  ("Tracked mission", m["tracked"]), ("Weapons fitted", len(m["weapons"])),
+                  ("Missions and messages held", len(missions)),
+                  ("Rewards quoted in them", f"{sum(offered):,} credits over {len(offered)} offers" if offered else None),
+                  ("Sectors recorded", len(m["sectors"])), ("Stations in the save", len(m["stations"])),
+                  ("Ships in the saved world", sum(m["ships"].values())), ("File time", when(mtime(m["path"]))),
                   ("Save version", m["version"])])
-    L += ["## Weapons fitted", ""] + table(["Weapon", "Type"], m["weapons"])
-    L += ["## Missions and messages held", ""]
-    L += table(["Title", "Text", "Who and where"], m["missions"])
-    L += ["## Sectors recorded", ""] + table(["Sector"], [[s] for s in m["sectors"]])
-    L += ["## Stations", ""] + table(["Station", "Type"], sorted(m["stations"].items()))
-    L += ["## Ships present in the saved world", ""]
-    L += table(["Name", "Type", "Count"], sorted(((a, b, c) for (a, b), c in m["ships"].items()), key=lambda r: (-r[2], r[0])))
-    L += ["## Objects present in the saved world", ""] + table(["Object", "Count"], m["objects"].most_common())
-    L += ["## Header counters", "", "Sixteen or so counters follow the credits. The file does not name them, so they are listed by position.", ""]
-    L += table(["Position", "Value"], list(enumerate(m["counters"], 1)))
+    L += ["## Weapons fitted", ""] + table(["Weapon", "Type"], [(a, weapon(b)) for a, b in m["weapons"]])
+    L += ["## Missions held, by kind", "", "Kinds are sorted out from the titles.", ""]
+    rows = []
+    for name in sorted({k for _, k, _, _, _ in missions}):
+        pay = [r for _, k, r, _, _ in missions if k == name and r]
+        rows.append((name, sum(k == name for _, k, _, _, _ in missions), sum(pay) or None, max(pay, default=None)))
+    L += table(["Kind", "Held", "Credits quoted", "Best single reward"], sorted(rows, key=lambda r: -r[1]))
+    best = sorted((x for x in missions if x[2]), key=lambda x: -x[2])
+    titles = Counter(t for t, _, _, _, _ in missions)
+    L += ["### Titles held most often", ""] + table(["Title", "Held", "Kind"], [(t, n, kind(t)) for t, n in titles.most_common(20) if n > 1])
+    L += ["### Twenty best paying", ""] + table(["Title", "Kind", "Reward", "Who and where"], [x[:4] for x in best[:20]])
+    L += fold(f"All {len(missions)} missions and messages",
+              table(["Title", "Reward", "Who and where"], [(t, r, who) for t, _, r, who, _ in sorted(missions, key=lambda x: (x[0], x[4]))]))
+    L += fold("Full text of the twenty best paying",
+              table(["Title", "Text"], [(x[0], x[4].replace("|", "/")) for x in best[:20]]))
+    L += fold("Full text of other named contracts",
+              table(["Title", "Text"], sorted({(t, text.replace("|", "/")) for t, k, _, _, text in missions if k == "Other named contract"})[:150]))
+    L += [f"## Sectors recorded ({len(m['sectors'])})", "", ", ".join(sorted(m["sectors"])) or "none", ""]
+    by_type = {}
+    for station, what in m["stations"].items():
+        by_type.setdefault(post(what.split(" / ")[-1]), []).append(station)
+    L += [f"## Stations ({len(m['stations'])})", ""]
+    for what, names in sorted(by_type.items(), key=lambda kv: -len(kv[1])):
+        L += [f"### {what} ({len(names)})", "", ", ".join(sorted(names)), ""]
+    L += [f"## Ships in the saved world ({sum(m['ships'].values()):,})", ""] + table(["Maker or faction", "Hull", "Ships"], fleet(m["ships"]))
+    L += ["## Rocks, mines and crates in the saved world", ""] + table(["Object", "Count"], m["objects"].most_common())
+    L += fold("Unnamed header counters, by position",
+              ["The counters that follow the credits grow as the ship plays. The file does not name them.", ""]
+              + table(["Position", "Value"], list(enumerate(m["counters"], 1))))
     L += ["## Not decoded", "", "Cargo hold, ship upgrades and faction standing are stored as numeric identifiers and are not listed.", ""]
     return L
 
 
 def row(m):
     return m["ship_name"], {"Class": m["ship"][1] if m["ship"] else None, "Credits": m["credits"],
-                      "Play time": duration(m["play_seconds"]), "Tracked mission": m["tracked"], "Weapons": len(m["weapons"]),
-                      "Missions held": len(m["missions"])}
+                            "Play time": duration(m["play_seconds"]), "Hours": round(m["play_seconds"] / 3600, 2),
+                            "Tracked mission": m["tracked"], "Missions held": len(m["missions"]), "Sectors": len(m["sectors"]),
+                            "Stations": len(m["stations"]), "Ships in world": sum(m["ships"].values())}
 
 
 def seen(m):
