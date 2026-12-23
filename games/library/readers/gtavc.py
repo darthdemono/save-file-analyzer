@@ -25,18 +25,39 @@ def read(path):
     return {"path": str(path), **decode(blob(path))}
 
 
+# what each side job needs for 100 %, from the game's published completion list: (label, statistic, target)
+GOALS = (("Vigilante level", "Highest vigilante level", 12), ("Paramedic level", "Highest paramedic level", 12),
+         ("Firefighter level", "Fire truck level", 12), ("Taxi passengers", "Taxi passengers dropped off", 100),
+         ("Pizzas delivered (ten levels)", "Pizzas delivered", 55), ("Ice creams sold", "Ice creams sold", 50),
+         ("Stores knocked off", "Stores knocked off", 15), ("Phone assassinations", "Assassination contracts completed", 5))
+
+
+def checklist(m):
+    """(goal, done, needed, state) for everything countable that the save records."""
+    f, i = m["stats"]["figures"], m["info"]
+    rows = [("Completion points", round(m["stats"]["progress"]), round(m["stats"]["progress_total"])),
+            ("Hidden packages", i["packages"], i["packages_total"]), ("Unique jumps", f["Unique jumps completed"], f["Unique jumps total"]),
+            ("Rampages", f["Rampages passed"], f["Rampages total"])]
+    rows += [(label, f[key], need) for label, key, need in GOALS]
+    return [(label, done, need, "done" if done >= need else f"{need - done} to go") for label, done, need in rows]
+
+
 def md(m):
     w, p, g, i, s = m["world"], m["player"], m["garages"], m["info"], m["stats"]
     f = s["figures"]
     pos = ", ".join(f"{v:.0f}" for v in p["position"])
     accuracy = f"{100 * f['Bullets that hit'] / f['Bullets fired']:.1f} %" if f["Bullets fired"] else None
-    L = [f"# {NAME}: {base(m['path'])}", ""]
+    goals = checklist(m)
+    L = [f"# {NAME}: {base(m['path'])}", "", "## At a glance", ""]
     L += bullets([("Folder", os.path.dirname(m["path"])), ("Saved (inside the file)", w["saved"]),
                   ("Last mission passed", w["mission"]), ("Completion", f"{s['percent']} % ({s['progress']:.0f} of {s['progress_total']:.0f})"),
                   ("Money", i["money"]), ("Hidden packages", f"{i['packages']} of {i['packages_total']}"),
                   ("Days passed", f["Days passed"]), ("In-game clock", w["clock"]),
                   ("Play time on the game timer", f"{w['timer_ms'] // 3600000}h {w['timer_ms'] // 60000 % 60:02d}m"),
-                  ("Build", "Steam" if w["steam"] else "retail")])
+                  ("Build", "Steam" if w["steam"] else "retail"),
+                  ("Countable goals finished", f"{sum(g[3] == 'done' for g in goals)} of {len(goals)}")])
+    L += ["## Completion checklist", "", "Targets for the side jobs come from the game's published 100 % list; the rest are stored in the save.", ""]
+    L += table(["Goal", "Done", "Needed", "State"], goals)
     L += ["## Tommy", ""] + bullets([("Health", f"{p['health']:.0f} of {i['max_health']}"), ("Armour", f"{p['armour']:.0f} of {i['max_armour']}"),
                                      ("Model", p["model"]), ("Position", pos), ("Interior", w["interior"]),
                                      ("Highest wanted level allowed", p["max_wanted"]), ("Infinite sprint", i["infinite_run"]),
