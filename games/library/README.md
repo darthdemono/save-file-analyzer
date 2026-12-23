@@ -30,16 +30,30 @@ Python 3.14 standard library, plus `cryptography` for Terraria characters and Ph
 | Offworld Trading Company | `offworld` | `SaveGame.bin` and profile files | Setup, names, statistics, scenarios, replays | Money, stockpiles and buildings |
 | Tomb Raider (2013) | `tombraider` | `saveN.dat`, `lastcamp.dat` | Completion, play time, area, weapons and ammunition, the 40 weapon upgrades, rope ascender, story objectives passed | Skills, relics, documents, GPS caches, challenges, tombs, camps; objective names |
 | Phasmophobia | `phasmophobia` | `SaveFile.txt` | Level, money, statistics, ghosts, equipment, loadouts | Map names (numbers only); other players' names are left out on purpose |
-| Mass Effect Legendary Edition | `masseffect` | `GamerProfile.pcsav` | Mass Effect 1 local profile | Career saves: none were available |
+| Mass Effect Legendary Edition | `masseffect` | `GamerProfile.pcsav` | Mass Effect 1 local profile | Careers: see `masseffectcareer` and `masseffect3` |
 | League of Legends | `leagueoflegends` | `.rofl` replays | Results, champions, KDA, farm, gold, damage, vision, builds, runes, pings, records, every scoreboard. Other players by champion only | The play-by-play in the replay, queue and map |
 | Among Us | `amongus` | `settings.amogus` | Every setting | Levels, statistics and cosmetics are on the game's servers |
-| Far Cry 3 | `farcry3` | `GamerProfile.xml` | Settings and tutorial lessons; account entries are left out | Campaign saves: none were available |
+| Far Cry 3 | `farcry3` | `GamerProfile.xml` | Settings and tutorial lessons; account entries are left out | Campaign saves are encrypted and not read |
+| Fallout Shelter | `falloutshelter` | `Vault1.sav` | Dwellers with S.P.E.C.I.A.L., gear and pets, rooms, resources, storage, collection, recipes, quests, objectives, statistics. Names need the local names table | Season pass, timers, decorations |
+| Subnautica | `subnautica` | slot folder (`gameinfo.json`, `.bin`) | Vitals, depth, inventory, equipment, containers, vehicles, base rooms and pieces, blueprints, scans, databank, story goals, beacons. Names need the local names table | World cells, walls and hatches, growth, reactors |
+| Shadow of the Tomb Raider | `shadowtombraider` | `saveN.dat` | Completion, play time, place, ten kinds of collectible by region with what is left, objective counts, unlock flag count | Weapons, resources, outfits, and names of skills, collectibles and objectives |
+| Crusader Kings II | `ck2` | `.ck2` | Ruler, traits, titles, claims, economy, army, provinces, vassals, council, family tree, house, wars, plots, artifacts, chronicle, largest realms. Trait and historical house names need a table from your install | Ironman saves, succession order, past wars |
+| Mass Effect 3, original and Legendary | `masseffect3` | `.pcsav` | Class, level, powers, squad, weapons, resources, war assets, plot choices, codex, DLC | War asset names, unnamed plot flags, positions |
+| Mass Effect 1 and 2 careers | `masseffectcareer` | `.pcsav` | Character, squad, inventory or weapons, resources, plot choices | ME1 map object states, unnamed plot flags and talents |
+| Spaceflight Simulator | `spaceflight` | world folder (`WorldState.txt`) | Craft, parts, astronauts, challenges, milestones, flight events, blueprints | Game mode and difficulty numbers, other log kinds |
+| Surviving Mars | `survivingmars` | `.savegame.sav` | Colony, research, milestones, buildings, resources, deposits, colonists (not yet tried on a real save) | Map grids and map objects |
+| Beyond All Reason | `beyondallreason` | `.sdfz` replay | Map, teams, winner, economy, combat and input statistics, game options | Orders, build order, chat; player names are left out |
+| Counter-Strike 2 | `cs2` | convar and key files | Every setting and changed key | Rank, matches and items are on Valve's servers |
+| Crossout | `crossout` | `user_config.xml` | Every setting and binding | Vehicles and progress are on the game's servers |
+| Warframe | `warframe` | `EE.cfg` | Settings and key bindings; account sections are left out | Mastery, gear and missions are on the game's servers |
 
 ## Name tables
 
 `python3 tools/lol_names.py [version]` downloads champion, item, spell and rune names from Riot's Data Dragon into `db/lol.json`, which is not committed; without it League items show as numbers.
 
 `db/` holds tables the readers need, each built by a script in `tools/`. `eu4_tokens.json`, `frostpunk_names.json` and `factorio.json` come out of your own saves and install, so they are not committed; the readers work without them. `python3 tools/factorio_names.py <Factorio>/data <mod zips folder>` builds the Factorio one.
+
+The other tools build the same kind of local table: `falloutshelter_names.py`, `subnautica_names.py`, `masseffect_db.py` and `ck2_names.py`. None of their output is committed; each tool explains its input at the top.
 
 ## Browser page
 
