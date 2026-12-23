@@ -4,19 +4,17 @@ Reading a save takes a few seconds, so results are cached under ~/.cache/save-fi
 import hashlib, json, os, re, zipfile
 from pathlib import Path
 
-from lib import eu4_timeline, paradox as P
+from lib import eu4_loc as loc, eu4_timeline, eu4_world, paradox as P
 from lib.common import SaveError, bullets, table
 
 
-def words(v):
-    """Game ids as words, comma lists piece by piece: naval_supplies -> Naval supplies. Other values pass through."""
-    if not isinstance(v, str):
-        return v
-    return ", ".join(p.replace("_", " ")[:1].upper() + p.replace("_", " ")[1:] for p in v.split(", "))
+def wcol(rows, *idx, namer=loc.name):
+    return [tuple(namer(v) if j in idx else v for j, v in enumerate(r)) for r in rows]
 
 
-def wcol(rows, *idx):
-    return [tuple(words(v) if j in idx else v for j, v in enumerate(r)) for r in rows]
+def units(kinds):
+    """"western_infantry x3, galley x1" with the unit ids named."""
+    return ", ".join(f"{loc.name(k)} x{n}" for k, _, n in (p.rpartition(" x") for p in kinds.split(", ") if p))
 
 NAME = "Europa Universalis IV"
 SUFFIXES = (".eu4",)
@@ -24,7 +22,7 @@ _TAIL = "Paradox Interactive/Europa Universalis IV*/save games"
 ROOTS = (f"~/.local/share/{_TAIL}", f"~/Documents/{_TAIL}", f"/mnt/*/Documents/{_TAIL}", f"/mnt/*/Backup/Documents/{_TAIL}")
 CACHE = Path(os.path.expanduser("~/.cache/save-file-analyzer/eu4"))
 TOKENS = Path(__file__).resolve().parent.parent / "db" / "eu4_tokens.json"
-VERSION = 3
+VERSION = 4
 _names = None
 TAG = re.compile(r"^(---|[A-Z][A-Z0-9]{2})$")
 
@@ -33,6 +31,8 @@ def names():
     global _names
     if _names is None:
         _names = {int(k): v for k, v in json.loads(TOKENS.read_text()).items()} if TOKENS.exists() else {}
+        _names.setdefault(0x284B, "yes")  # the engine's words for true and false when used as values
+        _names.setdefault(0x284C, "no")
     return _names
 
 
@@ -206,7 +206,6 @@ def _extract(path):
     m["powers"] = values(game, d.get("powers"))
     m["history"] = _history(game, d.get("history"))
     m["armies"], m["navies"] = _units(game, block, "regiment"), _units(game, block, "ship")
-    m["rivals"] = [plain(game, dct(game, v).get("country")) for k, v in game.items(block) if str(k) == "rival"]
     m["missions"] = values(game, d.get("completed_missions"))
     m["timeline"] = eu4_timeline.extract(game, root, top, block, player, str(date))
     m["wars"] = m["timeline"]["wars"]
@@ -218,7 +217,13 @@ def _extract(path):
             provinces.append([plain(game, p.get("name")), *dev, sum(dev), plain(game, p.get("trade_goods", "")),
                               plain(game, p.get("religion", "")), plain(game, p.get("culture", ""))])
     m["provinces"] = sorted(provinces, key=lambda r: -r[4])
-    others = []
+    m["world"] = eu4_world.extract(game, top, block, player, str(date), plain, dct(game, top.get("provinces")))
+    others, m["tagNames"] = [], {}
+    for tag, v in countries.items():
+        if isinstance(v, P.Block) and TAG.match(tag):
+            own = dct(game, v).get("name")  # custom and colonial nations carry their own name
+            if own and str(own) != tag:
+                m["tagNames"][tag] = str(own)
     for tag, v in countries.items():
         if isinstance(v, P.Block) and TAG.match(tag):
             dev = _development(game, dct(game, v))
@@ -231,7 +236,7 @@ def _extract(path):
 
 def read(path):
     st = os.stat(path)
-    key = hashlib.sha1(f"{VERSION}|{os.path.abspath(path)}|{st.st_size}|{st.st_mtime_ns}|{len(names())}".encode()).hexdigest()
+    key = hashlib.sha1(f"{VERSION}|{os.path.abspath(path)}|{st.st_size}|{st.st_mtime_ns}|{sorted(names().items())}".encode()).hexdigest()
     cached = CACHE / f"{key}.json"
     if cached.exists():
         return json.loads(cached.read_text())
@@ -249,7 +254,12 @@ SHARED = ("DLC and mods", "Not decoded", "Largest countries in the world")
 
 def md(m):
     s = m["summary"]
-    L = [f"# EU4: {m['countryName']} ({m['player']}), {m['date']}", "", f"_Source: `{m['file']}`_", "", "## At a glance", ""]
+
+    def tag(t):
+        return loc.country(t, m["tagNames"])
+
+    title = m["countryName"] if m["countryName"] != m["player"] else loc.text(m["player"]) or m["player"]
+    L = [f"# EU4: {title} ({m['player']}), {m['date']}", "", f"_Source: `{m['file']}`_", "", "## At a glance", ""]
     dev = [c["development"] for c in m["top"]]
     wars = [w for w in m["wars"] if w["active"]]
     L += bullets([("Provinces", len(m["provinces"])), ("Armies", f"{len(m['armies'])}, {sum(a[1] for a in m['armies'])} regiments"),
@@ -259,37 +269,38 @@ def md(m):
     L += bullets([("Game version", m["version"]), ("Save encoding", "binary" if m["binary"] else "text"), ("Development", s["development"]),
                   ("Realm development", s["realm"]), ("Monthly income (estimate)", s["income"]), ("Treasury", s["treasury"]),
                   ("Prestige", s["prestige"]), ("Technology adm/dip/mil", s["tech"]), ("Score place", s["rank"]),
-                  ("Religion", s["religion"]), ("Government", m["government"]), ("Monarch points adm/dip/mil", ", ".join(map(str, m["powers"]))),
+                  ("Religion", loc.name(s["religion"])), ("Government", loc.name(m["government"])), ("Monarch points adm/dip/mil", ", ".join(map(str, m["powers"]))),
                   ("Countries alive", m["alive"]), ("Multiplayer", m["multiplayer"])])
-    L += eu4_timeline.md(m["timeline"], m["ledger"], words)
+    L += eu4_timeline.md(m["timeline"], m["ledger"], loc.name, tag)
+    L += eu4_world.md(m["world"], m["player"], m["tagNames"])
     if m["reforms"]:
-        L += ["## Government reforms", "", ", ".join(map(str, m["reforms"])), ""]
+        L += ["## Government reforms", "", ", ".join(str(loc.name(r)) for r in m["reforms"]), ""]
     L += [f"## Idea groups ({len(m['ideas'])})", ""] + table(["Group", "Ideas unlocked"], wcol(m["ideas"], 0))
     L += [f"## Provinces owned ({len(m['provinces'])})", ""]
-    L += table(["Province", "Tax", "Production", "Manpower", "Total", "Trade good", "Religion", "Culture"], wcol(m["provinces"], 5, 6, 7))
+    provinces = wcol(m["provinces"], 5, 6, 7)
+    L += table(["Province", "Tax", "Production", "Manpower", "Total", "Trade good", "Religion", "Culture"], provinces)
     for title, column in (("trade good", 5), ("religion", 6), ("culture", 7)):
         groups = {}
-        for p in m["provinces"]:
+        for p in provinces:
             entry = groups.setdefault(p[column], [0, 0])
             entry[0] += 1
             entry[1] += num(p[4])
         L += [f"### Provinces by {title}", ""]
-        L += table([title.capitalize(), "Provinces", "Development"], [(words(k), n, round(d, 1)) for k, (n, d) in sorted(groups.items(), key=lambda kv: -kv[1][1])])
-    L += [f"## Armies ({len(m['armies'])})", ""] + table(["Army", "Regiments", "Types"], wcol(m["armies"], 2))
-    L += [f"## Navies ({len(m['navies'])})", ""] + table(["Navy", "Ships", "Types"], wcol(m["navies"], 2))
-    if m["rivals"]:
-        L += ["## Rivals", "", ", ".join(map(str, m["rivals"])), ""]
+        L += table([title.capitalize(), "Provinces", "Development"], [(k, n, round(d, 1)) for k, (n, d) in sorted(groups.items(), key=lambda kv: -kv[1][1])])
+    L += [f"## Armies ({len(m['armies'])})", ""] + table(["Army", "Regiments", "Types"], wcol(m["armies"], 2, namer=units))
+    L += [f"## Navies ({len(m['navies'])})", ""] + table(["Navy", "Ships", "Types"], wcol(m["navies"], 2, namer=units))
     if m["missions"]:
         L += [f"## Missions completed ({len(m['missions'])})", "", ", ".join(map(str, m["missions"])), ""]
-    L += [f"## Country history ({len(m['history'])})", ""] + table(["Date", "Event", "Detail"], m["history"])
+    L += [f"## Country history ({len(m['history'])})", ""] + table(["Date", "Event", "Detail"], [(d, loc.name(what), tag(x) if what == "changed_tag_from" else loc.known(x))
+                                                  for d, what, x in m["history"]])
     L += ["## Largest countries in the world", ""]
     L += table(["Country", "Development", "Income", "Treasury", "Prestige", "Tech", "Religion"],
-               wcol([(c["tag"], c["development"], c["income"], c["treasury"], c["prestige"], c["tech"], c["religion"]) for c in m["top"]], 6))
-    L += [f"## Every recorded value of {m['player']}", ""] + table(["Field", "Value"], sorted(m["fields"].items()))
+               wcol([(tag(c["tag"]), c["development"], c["income"], c["treasury"], c["prestige"], c["tech"], c["religion"]) for c in m["top"]], 6))
+    L += [f"## Every recorded value of {m['player']}", ""] + table(["Field", "Value"], [(k, loc.known(v)) for k, v in sorted(m["fields"].items())])
     L += ["## DLC and mods", "", ", ".join(map(str, m["dlc"])) or "_no DLC_", "", ", ".join(m["mods"]) or "_no mods_", ""]
     L += ["## Not decoded", "",
           (f"{m['unknownFields']} fields of the country block have no known name in this binary save and are left out. " if m["binary"] else "")
-          + "Diplomacy, trade nodes, estates and unit positions are not broken out.", ""]
+          + "Unit positions are not broken out.", ""]
     return L
 
 
@@ -302,4 +313,4 @@ def row(m):
 
 
 def seen(m):
-    return {"Idea group": [i[0] for i in m["ideas"]], "War": [w["name"] for w in m["wars"]], "Mission": m["missions"]}
+    return {"Idea group": [loc.name(i[0]) for i in m["ideas"]], "War": [w["name"] for w in m["wars"]], "Mission": m["missions"]}
