@@ -14,7 +14,8 @@ _TAIL = "AppData/Local/FalloutShelter"
 _PFX = "drive_c/users/*/" + _TAIL
 ROOTS = ("~/Games/SteamLibrary/steamapps/compatdata/588430/pfx/" + _PFX, "~/.steam/steam/steamapps/compatdata/588430/pfx/" + _PFX,
          "~/Games/Heroic/Prefixes/Fallout Shelter/" + _PFX, "~/Games/Heroic/Prefixes/default/Fallout Shelter/" + _PFX,
-         f"/mnt/*/Backup/{_TAIL}", f"/mnt/*/{_TAIL}")
+         f"/mnt/*/Backup/{_TAIL}", f"/mnt/*/{_TAIL}",
+         "/mnt/*/Backup/Android/com.bethsoft.falloutshelter", "~/Android/data/com.bethsoft.falloutshelter/files")
 KEY = bytes.fromhex("a7ca9f3366d892c2f0bef417341ca971b69ae9f7bacccffcf43c62d1d7d021f9")
 IV = b"tu89geji340t89u2"
 DB = Path(__file__).resolve().parents[1] / "db" / "falloutshelter.json"
