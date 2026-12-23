@@ -43,7 +43,8 @@ def md(m):
                   ("Quality preset", flat.get("Quality")), ("Autosave", "on" if flat.get("Autosave") == "1" else "off"),
                   ("Play time recorded by the tutorial (s)", m["played"]),
                   ("Tutorial lessons used", f"{used} of {len(m['lessons'])}" if m["lessons"] else None)])
-    L += ["These are the settings and tutorial files. No campaign save is among them, so there is no mission or skill data.", ""]
+    L += ["These are the settings and tutorial files. Campaign saves sit in Ubisoft's launcher folder and are encrypted, "
+          "so there is no mission or skill data.", ""]
     for section, pairs in m["settings"].items():
         L += [f"## {section}", ""] + table(["Setting", "Value"], pairs)
     L += ["## Tutorial lessons", ""] + table(["Lesson", "Shown", "Used"], m["lessons"])

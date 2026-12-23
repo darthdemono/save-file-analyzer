@@ -69,3 +69,50 @@ Starts `RIOT` then `02 00`. Byte 14 is the length of the game version string tha
 ## Among Us and Far Cry 3
 
 Plain JSON (`settings.amogus`) and XML (`GamerProfile.xml`, `TutorialProfile.xml`). The host option blocks in Among Us are base64 binary and are not decoded.
+
+## Fallout Shelter and Subnautica
+
+- **Fallout Shelter**: base64 text around AES-256-CBC JSON with the game's fixed key and IV, as in [dneverson/fallout-shelter-save-editor](https://github.com/dneverson/fallout-shelter-save-editor) (MIT). `survivalW` lists are one flag letter plus the item's code.
+- **Subnautica**: protobuf-net records, each length-prefixed: object header, component count, then name and message per component. Field numbers follow the game's `ProtoMember` attributes, checked on two slots. Base cell counts follow `Base.CellType`; the taken cells add up to each piece's footprint. Child transforms are local and are carried up through parents for depth. Names: [Nautilus](https://github.com/SubnauticaModding/Nautilus) (GPL-3.0), [Subnautica_Autosplitter](https://github.com/Sprinter31/Subnautica_Autosplitter) (MIT), [universal-save-editor](https://github.com/Lucasifium/universal-save-editor) (GPL-3.0), used to build a local table only.
+- Save locations: [PCGamingWiki](https://www.pcgamingwiki.com/).
+
+## Shadow of the Tomb Raider (saveN.dat)
+
+A zlib stream of exactly 4 MiB. Header: clock at 8 (year, ms, month, weekday, day, h, m, s), play seconds 24,
+region hash 28, percent (float) 40, difficulty 48. A size word at 49104 (low 24 bits), then blocks whose head is
+kind | (size << 6). Header and framing follow asilz/TombRaiderSaveEditor (Rise; facts only).
+Block 15 objectives: count at 16, 28-byte entries from 24, state in the second word. Block 16: region count at
+33896, 272-byte records; word 1 region hash, words 11-30 found, 31-50 total. Block 17: 1024 trait flags at 32.
+Identified from public saves (amar-fayaz/sottr-saves, dixiedream/sottr) and matched to the per-region lists of
+PowerPyx, TheGamer and IGN. Challenge tombs are matched by their total only.
+- https://www.powerpyx.com/shadow-of-the-tomb-raider-collectible-locations-100-maps/
+- https://www.powerpyx.com/shadow-of-the-tomb-raider-archivist-maps-explorer-backpacks-locations/
+- https://www.thegamer.com/shadow-of-the-tomb-raider-all-explorer-backpacks-archivist-maps-locations/
+- https://www.ign.com/wikis/shadow-of-the-tomb-raider/Collectibles
+
+## Crusader Kings II (.ck2)
+
+Clausewitz text starting CK2txt, usually inside a zip; read with lib/paradox.py. CK2bin (ironman) is refused.
+Sections used: player, dynasties, character, title, provinces, active_war, active_plot, active_faction,
+relation, society, artifacts, nomad, character_history. Trait numbers are positions in the game's trait files
+(tools/ck2_names.py). Worked out from two public saves (HeBaSoft/CK2Parser, MIT; maxortner01/ck2-Save-Parser).
+
+## Mass Effect careers (.pcsav)
+
+Unreal archive, version 59 for Mass Effect 3 (original and Legendary), 29 and 30 for Mass Effect 2 (original, Legendary), with a trailing non-reflected CRC32. Mass Effect 1 Legendary careers start with magic C1 83 2A 9E and hold zlib chunks. Field order from KarlitosVII/trilogy-save-editor (CeCILL 2.1) and gibbed/Gibbed.MassEffect3 (zlib). Plot and item names come from the former's databases and are built locally, not committed.
+
+## Spaceflight Simulator
+
+One folder per world of JSON text files (WorldState, Rockets, Astronauts, progress and blueprint files). Worked out from public world folders.
+
+## Surviving Mars (.savegame.sav)
+
+A "BPUL" pack with savegame_metadata (a Lua table), persist and a screenshot. persist is wrapped in ZSTD or LZ4 chunks, and the script state follows the first "LUA\0". Container and value encoding from rako233/SurvivingMarsEditor (MIT); field names from HaemimontGames/SurvivingMars. Not yet tried on a real save.
+
+## Beyond All Reason (.sdfz)
+
+A gzipped Recoil demo file, version 5: header, start script, command stream, winning ally teams, player statistics, team statistics. Layout from rts/System/LoadSave/demofile.h and DemoRecorder.cpp in beyond-all-reason/RecoilEngine.
+
+## Online games
+
+CS2 convar files are Valve KeyValues, Crossout configs are XML and Warframe's EE.cfg is an INI-like file with nested binding blocks. They hold settings only.

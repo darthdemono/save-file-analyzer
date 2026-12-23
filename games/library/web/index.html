@@ -27,7 +27,7 @@ import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyod
 
 const $ = (id) => document.getElementById(id);
 const say = (text) => ($("status").textContent = text);
-const NEEDS_AES = ["terraria", "phasmophobia"];
+const NEEDS_AES = ["terraria", "phasmophobia", "falloutshelter"];
 
 const manifest = await (await fetch("files.json")).json();
 for (const [key, name] of Object.entries(manifest.games)) $("game").add(new Option(name, key));

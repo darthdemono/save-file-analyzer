@@ -176,8 +176,32 @@ LIBRARY = [
      "Settings; progress is kept on the game's servers."),
     ("farcry3", "far-cry-3", "Far Cry 3", "GamerProfile.xml", r"Documents\My Games\Far Cry 3", 220240,
      "Profile settings and tutorial lessons."),
+    ("falloutshelter", "fallout-shelter", "Fallout Shelter", "Vault1.sav", r"%LOCALAPPDATA%\FalloutShelter", 588430,
+ "Dwellers, rooms, resources, storage, recipes and quests."),
+    ("subnautica", "subnautica", "Subnautica", "slot0000 folder", r"<game folder>\SNAppData\SavedGames", 264710,
+ "Inventory, storage, vehicles, bases, blueprints and story goals."),
+    ("shadowtombraider", "shadow-of-the-tomb-raider", "Shadow of the Tomb Raider", "saveN.dat", r"Documents\Shadow of the Tomb Raider", 750920,
+     "Completion, collectibles by region and objective counts."),
+    ("ck2", "crusader-kings-2", "Crusader Kings II", "*.ck2", r"Documents\Paradox Interactive\Crusader Kings II\save games", 203770,
+     "Ruler, dynasty, realm, family, wars, economy and history."),
+    ("masseffect3", "mass-effect-3", "Mass Effect 3", "*.pcsav", r"Documents\BioWare\Mass Effect 3\Save", 1238020,
+     "Character, powers, squad, weapons, war assets and plot choices, original and Legendary Edition."),
+    ("masseffectcareer", "mass-effect-careers", "Mass Effect 1 and 2 careers", "*.pcsav", r"Documents\BioWare\Mass Effect Legendary Edition\Save", 1328670,
+     "Character, squad, gear, resources and plot choices."),
+    ("spaceflight", "spaceflight-simulator", "Spaceflight Simulator", "WorldState.txt (pick the world folder)", r"steamapps\common\Spaceflight Simulator\Spaceflight Simulator Game\Saving\Worlds", 1718870,
+     "Rockets, parts, astronauts, challenges, milestones and blueprints."),
+    ("survivingmars", "surviving-mars", "Surviving Mars", "*.savegame.sav", r"%APPDATA%\Surviving Mars", 464920,
+     "Colony, research, buildings, resources and colonists."),
+    ("beyondallreason", "beyond-all-reason", "Beyond All Reason", "*.sdfz", r"%LOCALAPPDATA%\Programs\Beyond-All-Reason\data\demos", None,
+     "Replay summary: teams, winner, economy and combat statistics."),
+    ("cs2", "counter-strike-2", "Counter-Strike 2", "cs2_user_convars.vcfg", r"Steam\userdata\<id>\730\remote", 730,
+     "Settings and key bindings; progress is kept on Valve's servers."),
+    ("crossout", "crossout", "Crossout", "user_config.xml", r"Documents\My Games\Crossout", 386180,
+     "Settings and bindings; progress is kept on the game's servers."),
+    ("warframe", "warframe", "Warframe", "EE.cfg", r"%LOCALAPPDATA%\Warframe", 230410,
+     "Settings and key bindings; progress is kept on the game's servers."),
 ]
-LOCAL_ONLY = {"eu4_tokens.json", "factorio.json", "frostpunk_names.json", "lol.json"}  # name tables built from a player's own game files
+LOCAL_ONLY = {"eu4_tokens.json", "factorio.json", "frostpunk_names.json", "lol.json", "falloutshelter.json", "subnautica.json", "masseffect.json", "ck2_names.json"}  # name tables built from a player's own game files
 CSS = "body{background:#08070a;color:#e8e4dc;font:17px/1.6 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:2rem 1rem}a{color:#d9b96a}code{background:#1a181d;padding:.1em .35em;border-radius:3px}.go{display:inline-block;margin:1rem 0;padding:.7rem 1.2rem;background:#d9b96a;color:#08070a;border-radius:4px;text-decoration:none;font-weight:600}nav a{margin-right:1rem}footer{margin-top:3rem;font-size:.85rem;opacity:.7}"
 e = html.escape
 FONTS = [
