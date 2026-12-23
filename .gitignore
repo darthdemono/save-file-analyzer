@@ -37,3 +37,7 @@ AGENTS.local.md
 
 # Site build output
 dist/
+
+# Learned from your own saves by games/library/tools/eu4_tokens.py
+games/library/db/eu4_tokens.json
+games/library/db/frostpunk_names.json

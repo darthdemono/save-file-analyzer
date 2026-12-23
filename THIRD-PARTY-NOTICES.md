@@ -1,6 +1,6 @@
 # Third-party notices
 
-This file covers the FromSoftware reader (`games/fromsoftware`). The Bloodborne sources and licences are in `games/bloodborne/notes/sources.md`. The Satisfactory and Witcher format notes cite no third-party projects; the only third-party file they ship is `vendor/mermaid.min.js`, listed at the end of this file.
+This file covers the FromSoftware reader (`games/fromsoftware`). The readers in `games/library` list their sources and licences in `games/library/notes/format.md`; of those, `db/terraria.json` is derived from the official Terraria wiki (CC BY-NC-SA 4.0, attribution, non-commercial, share alike), and `db/anno1404.json` and `db/banished_schema.json` are derived from Apache-2.0 projects (NiHoel/Anno1404UXEnhancer, tanepiper/unbanished). Its web page loads Pyodide (MPL-2.0) from the jsDelivr CDN. The Bloodborne sources and licences are in `games/bloodborne/notes/sources.md`. The Satisfactory and Witcher format notes cite no third-party projects; the only third-party file they ship is `vendor/mermaid.min.js`, listed at the end of this file.
 
 This project is [Apache 2.0 licensed](LICENSE). Nothing here is a fork of anything, and no
 third-party source code is bundled or vendored. What this file records is where the
