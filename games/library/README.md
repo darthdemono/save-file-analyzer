@@ -17,7 +17,7 @@ Python 3.14 standard library, plus `cryptography` for Terraria characters and Ph
 | Terraria, tModLoader | `terraria` | `.plr` `.wld` `.tplr` `.twld` | Characters with inventory; worlds with progress, chests and NPCs | Tile map contents |
 | Factorio | `factorio` | save `.zip` | Version, scenario, mods, mod settings, mod script data | The map data: entities, research, production, play time |
 | Minecraft Java | `minecraft` | world folder | World, players, inventory, statistics, advancements | Chunk contents and mod-specific data |
-| Civilization VI | `civ6` | `.Civ6Save` | Setup, players, mods, city names | Tile map, units, yields, research |
+| Civilization VI | `civ6` | `.Civ6Save` | Setup, mods, every civilization and city (citizens, buildings, wonders), research, government, units, city-state envoys, wars, great people, historic moments, per-turn history since turn 1, map | Current production, per-city yields, religion followers, loyalty, unit experience |
 | Europa Universalis IV | `eu4` | `.eu4` | Countries, economy, armies, provinces, wars | Binary saves need a token table built from your own saves |
 | Victoria 3 | `victoria3` | `.v3` | Date, country, ranking, rules | Population, treasury, diplomacy, trade |
 | Subnautica 2 | `subnautica2` | `.sav` | Slot header, settings, the offline play log | The world (Oodle compressed) |
