@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The Witcher save -> Markdown (default) or JSON (-o x.json). Folder(s) or several saves -> one combined history."""
 import argparse, glob, json, os, sys
+from datetime import datetime
 from pathlib import Path
 
 from witcher import container, tw1
@@ -29,10 +30,25 @@ def auto_find():
     sys.exit("no readable Witcher save found; pass a path")
 
 
+def about(text, files, meta):
+    """Put the "About this file" block, built from the save files, under the report title."""
+    newest = max(files, key=lambda f: f.stat().st_mtime)
+    block = ["## About this file", "", "- **Game:** The Witcher: Enhanced Edition", f"- **Save files on disk:** {len(files)}",
+             f"- **Newest save:** {newest.name} ({datetime.fromtimestamp(newest.stat().st_mtime):%d-%m-%Y %H:%M})",
+             f"- **Folders:** {', '.join(sorted({str(f.parent) for f in files}))}",
+             "- **Made by:** Save File Analyzer; every figure below is read or worked out from these files"]
+    if meta:
+        block += ["", "**Setup** (given when the report was made, not stored in the saves)", ""]
+        block += [f"- **{k}:** {v}" for k, _, v in (m.partition("=") for m in meta)]
+    title, _, rest = text.partition("\n")
+    return "\n".join([title, "", *block, "", rest.lstrip("\n")])
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__)
     a.add_argument("paths", nargs="*"); a.add_argument("-o")
     a.add_argument("--combined", action="store_true", help="force the combined document for one save")
+    a.add_argument("--meta", action="append", default=[], metavar="KEY=VALUE", help="setup facts to list in the About block")
     a = a.parse_args()
     try:
         db = load_db()
@@ -46,6 +62,9 @@ def main():
             out = json.dumps(m, indent=1, default=list, ensure_ascii=False) if a.o and a.o.endswith(".json") else md(m, path.name)
     except (WitcherError, OSError) as e:
         sys.exit(f"{e}")
+    if not (a.o and a.o.endswith(".json")):
+        files = [f for p in map(Path, paths) for f in (sorted(p.rglob("*" + SUFFIX)) if p.is_dir() else [p])]
+        out = about(out, files, a.meta)
     Path(a.o).write_text(out) if a.o else sys.stdout.write(out)
 
 
