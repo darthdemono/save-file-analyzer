@@ -8,12 +8,14 @@
 # on 264 real files.
 #
 #   python3 -m unittest discover -s tests
+import hashlib
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from sl2.bnd4 import checksum_ok  # noqa: E402
 from validators import (  # noqa: E402
     IMPOSSIBLE,
     INCONSISTENT,
@@ -170,6 +172,35 @@ class FileRules(unittest.TestCase):
         r = file_rules.run_file_validation("ds3", [], b"", lambda d, e: False)
         self.assertEqual(r.findings, [])
         self.assertEqual(r.rules_run, 0)
+
+
+class PtdeChecksumChain(unittest.TestCase):
+    class Entry:
+        offset = 0
+
+        def __init__(self, size):
+            self.size = size
+
+    @staticmethod
+    def block(size):
+        b = bytearray(size)
+        b[16:20] = (0x60000).to_bytes(4, "little")
+        b[0x60004:0x60014] = hashlib.md5(b[0x14:0x60004]).digest()
+        if size == 0x60024:
+            b[0x60014:] = hashlib.md5(b[0x14:0x60014]).digest()
+        b[:16] = hashlib.md5(b[16:]).digest()
+        return b
+
+    def test_an_intact_chain_passes(self):
+        for size in (0x60014, 0x60024):
+            self.assertTrue(checksum_ok(bytes(self.block(size)), self.Entry(size)))
+
+    def test_only_refreshing_the_leading_md5_is_caught(self):
+        for size in (0x60014, 0x60024):
+            b = self.block(size)
+            b[0x100] = 0x41  # a character renamed by hand
+            b[:16] = hashlib.md5(b[16:]).digest()
+            self.assertFalse(checksum_ok(bytes(b), self.Entry(size)))
 
 
 class Reports(unittest.TestCase):
