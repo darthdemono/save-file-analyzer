@@ -64,4 +64,26 @@ def parse_bnd4(data):
 # @return True if @c blob[0:16] equals the MD5 of the remaining blob bytes.
 def checksum_ok(data, entry):
     blob = data[entry.offset : entry.offset + entry.size]
-    return len(blob) >= 16 and hashlib.md5(blob[16:]).digest() == blob[:16]
+    if len(blob) < 16 or hashlib.md5(blob[16:]).digest() != blob[:16]:
+        return False
+    return ptde_inner_ok(blob)
+
+
+##
+# @brief Check the inner MD5s of a Prepare to Die Edition block.
+# @details Such a block chains its checksums, and the game refuses it when an inner
+# one is stale even though the leading one is right (a rename by a hex editor does
+# that). The layout is @c md5, a @c u32 0x60000, the payload, then the MD5 of the
+# payload at 0x60004: that holds on every slot of the two real saves this was checked
+# against, whose blocks are 0x60014 long. Wennington123 (issue #2, from DSSE's
+# @c FixSaveHash) reports 0x60024 blocks with a third sum at 0x60014, which is checked
+# only for that length. Any other layout has no inner sums and passes.
+# @param blob One whole entry blob.
+def ptde_inner_ok(blob):
+    if len(blob) not in (0x60014, 0x60024) or u32(blob, 16) != 0x60000:
+        return True
+    if hashlib.md5(blob[0x14:0x60004]).digest() != blob[0x60004:0x60014]:
+        return False
+    return len(blob) == 0x60014 or (
+        hashlib.md5(blob[0x14:0x60014]).digest() == blob[0x60014:0x60024]
+    )
