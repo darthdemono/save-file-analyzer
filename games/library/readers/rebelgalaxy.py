@@ -54,9 +54,9 @@ def read(path):
         size = struct.unpack_from("<H", d, p)[0]
         head.append(d[p + 2 : p + 2 + size].decode("utf-8", "replace"))
         p += 2 + size
-    credits, *counters = struct.unpack_from("<19I", d, p)
+    worth, *counters = struct.unpack_from("<19I", d, p)  # the header figure is net worth, not cash
     found = strings(d)
-    ship, weapons, entities, plain = None, [], [], []
+    cash, ship, weapons, entities, plain = None, None, [], [], []
     i = 0
     while i < len(found):
         off, text = found[i]
@@ -65,6 +65,9 @@ def read(path):
             kind = nxt[1]
             if "/PLAYERSHIPS/" in kind and ship is None:
                 ship = (text, pretty(kind).split(" / ")[-1])
+                end = nxt[0] + 2 + len(kind.encode())
+                if len(d) >= end + 109:  # spendable credits sit at a fixed spot after the player ship path
+                    cash = struct.unpack_from("<I", d, end + 105)[0]
             elif "/WEAPONS/" in kind:  # the player's ship comes first; later turrets belong to others
                 if ship and not entities and "/PLAYER_" in kind:
                     weapons.append((text, pretty(kind).split("Player ", 1)[-1]))
@@ -89,7 +92,7 @@ def read(path):
     for _, names in missions.values():
         people.update(n for n in names if len(n.split()) >= 2 and n not in known)
     return {"path": str(path), "version": struct.unpack_from("<H", d, 0)[0], "play_seconds": play, "second_clock": other,
-            "ship_name": head[0], "tracked": head[1], "credits": credits, "counters": counters, "ship": ship,
+            "ship_name": head[0], "tracked": head[1], "credits": cash, "net_worth": worth, "counters": counters, "ship": ship,
             "weapons": weapons, "stations": stations, "ships": ships, "objects": objects, "sectors": sectors,
             "missions": [(title, text, ", ".join(names)) for text, (title, names) in missions.items()]}
 
@@ -140,9 +143,9 @@ def md(m):
     missions = [(title or "Message", kind(title), reward(text), who, text) for title, text, who in m["missions"]]
     offered = [r for _, _, r, _, _ in missions if r]
     L = [f"# {NAME}: {m['ship_name']}", "", f"_Source: `{base(m['path'])}`_", "", "## At a glance", ""]
-    L += bullets([("Ship", f"{m['ship_name']}, {m['ship'][1].lower() if m['ship'] else 'class unknown'}"), ("Credits", m["credits"]),
+    L += bullets([("Ship", f"{m['ship_name']}, {m['ship'][1].lower() if m['ship'] else 'class unknown'}"), ("Credits", m["credits"]), ("Net worth", m["net_worth"]),
                   ("Play time", duration(m["play_seconds"])),
-                  ("Credits per hour", round(m["credits"] / (m["play_seconds"] / 3600)) if m["play_seconds"] > 60 else None),
+                  ("Net worth per hour", round(m["net_worth"] / (m["play_seconds"] / 3600)) if m["play_seconds"] > 60 else None),
                   ("Tracked mission", m["tracked"]), ("Weapons fitted", len(m["weapons"])),
                   ("Missions and messages held", len(missions)),
                   ("Rewards quoted in them", f"{sum(offered):,} credits over {len(offered)} offers" if offered else None),
@@ -183,7 +186,7 @@ def md(m):
 
 
 def row(m):
-    return m["ship_name"], {"Class": m["ship"][1] if m["ship"] else None, "Credits": m["credits"],
+    return m["ship_name"], {"Class": m["ship"][1] if m["ship"] else None, "Credits": m["credits"], "Net worth": m["net_worth"],
                             "Play time": duration(m["play_seconds"]), "Hours": round(m["play_seconds"] / 3600, 2),
                             "Tracked mission": m["tracked"], "Missions held": len(m["missions"]), "Sectors": len(m["sectors"]),
                             "Stations": len(m["stations"]), "Ships in world": sum(m["ships"].values())}
