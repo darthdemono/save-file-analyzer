@@ -5,6 +5,8 @@ Every field was checked against real saves. Public projects and wikis were used 
 | Game | Source | Licence | Used for |
 |---|---|---|---|
 | Skyrim | [UESP, Save File Format](https://en.uesp.net/wiki/Skyrim_Mod:Save_File_Format) | site content | Header, global data and record layout |
+| Skyrim | [UESP wiki](https://en.uesp.net/wiki/Skyrim:Skyrim) | CC BY-SA 2.5 | `db/skyrim_names.json` (names by FormID) |
+| Skyrim | [richardthe3rd/skyrim-save-explorer](https://github.com/richardthe3rd/skyrim-save-explorer) | MIT | Documentation only: player change form layout |
 | Terraria | [Official Terraria wiki](https://terraria.wiki.gg/) data modules | CC BY-NC-SA 4.0 | `db/terraria.json` (item and NPC names) |
 | Civilization VI | [pydt/civ6-save-parser](https://github.com/pydt/civ6-save-parser) | MIT | Header chunk layout |
 | Civilization VI | [callanriggs/civ6-chronicle](https://github.com/callanriggs/civ6-chronicle) | MIT | Game-state layouts (moments, statistics history); `db/civ6.json` names, built by `tools/civ6_names.py` |

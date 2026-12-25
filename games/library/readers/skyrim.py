@@ -1,8 +1,13 @@
-"""Skyrim (LE and SE) .ess. Layout from the UESP "Save File Format" pages (documentation only)."""
-import datetime, struct, zlib
-from collections import Counter
+"""Skyrim (LE and SE) .ess. Layout from the UESP "Save File Format" pages (documentation only).
 
+Names come from db/skyrim_names.json (UESP, CC BY-SA 2.5); a form that is not in it is shown as its FormID."""
+import datetime, json, struct, zlib
+from collections import Counter
+from pathlib import Path
+
+from lib import skyrim_player as sp
 from lib.common import Cur, SaveError, bullets, n, table, when
+from lib.skyrim_player import vsval
 
 NAME = "The Elder Scrolls V: Skyrim"
 SUFFIXES = (".ess",)
@@ -12,9 +17,10 @@ ROOTS = ("~/Documents/My Games/Skyrim Special Edition/Saves", "/mnt/*/Documents/
 TYPES = ("REFR ACHR PMIS PGRE PBEA PFLA CELL INFO QUST NPC_ ACTI TACT ARMO BOOK CONT DOOR INGR LIGH MISC APPA STAT MSTT "
          "FURN WEAP AMMO KEYM ALCH IDLM NOTE ECZN CLAS FACT PACK NAVM WOOP MGEF SMQN SCEN LCTN RELA PHZD PBAR PCON FLST "
          "LVLN LVLI LVSP PARW ENCH").split()
+MONTHS = ("Morning Star", "Sun's Dawn", "First Seed", "Rain's Hand", "Second Seed", "Midyear", "Sun's Height", "Last Seed",
+          "Hearthfire", "Frostfall", "Sun's Dusk", "Evening Star")
 STAT_GROUPS = ("General", "Quests", "Combat", "Magic", "Crafting", "Crime", "DLC")
-SKILLS = ("One-Handed", "Two-Handed", "Archery", "Block", "Smithing", "Heavy Armor", "Light Armor", "Pickpocket", "Lockpicking",
-          "Sneak", "Alchemy", "Speech", "Alteration", "Conjuration", "Destruction", "Illusion", "Restoration", "Enchanting")
+SKILLS = tuple(sp.VALUES[i] for i in range(6, 24))
 
 
 def lz4_block(src, size):
@@ -56,13 +62,9 @@ def lz4_block(src, size):
     return bytes(out)
 
 
-def vsval(c):
-    first = c.u8()
-    kind = first & 3
-    value = first
-    for k in range(1, {0: 1, 1: 2}.get(kind, 3)):
-        value |= c.u8() << (8 * k)
-    return value >> 2
+def names():
+    path = Path(__file__).resolve().parent.parent / "db" / "skyrim_names.json"
+    return json.loads(path.read_text(encoding="utf-8"))["names"] if path.is_file() else {}
 
 
 def read(path):
@@ -113,6 +115,19 @@ def read(path):
             return light[i] if i < len(light) else "unknown light plugin"
         return plugins[top] if top < len(plugins) else "unknown plugin"
 
+    known = names()
+
+    def name_of(fid):
+        """The published name, or None."""
+        at = (fid >> 24, fid & 0xFFFFFF)
+        if at[0] == 0xFF:
+            return None
+        plugin, own = (source(fid), fid & 0xFFF) if at[0] == 0xFE else (source(fid), at[1])
+        return known.get(plugin.lower(), {}).get(f"{own:06X}")
+
+    def label(fid):
+        return name_of(fid) or f"{fid:08X} ({source(fid)})"
+
     globals_ = {}
     for at, count in ((g1_at, g1_n), (g2_at, g2_n), (g3_at, g3_n + 1)):
         g = Cur(body, at - base)
@@ -128,8 +143,8 @@ def read(path):
     if 0 in globals_:
         s = Cur(globals_[0])
         for _ in range(s.u32()):
-            label, cat, value = s.wstr(), s.u8(), s.i32()
-            stats.append((STAT_GROUPS[cat] if cat < len(STAT_GROUPS) else str(cat), label, value))
+            stat, cat, value = s.wstr(), s.u8(), s.i32()
+            stats.append((STAT_GROUPS[cat] if cat < len(STAT_GROUPS) else str(cat), stat, value))
     where = None
     if 1 in globals_:
         s = Cur(globals_[1])
@@ -137,7 +152,7 @@ def read(path):
         world, cx, cy, cell = ref(s), s.i32(), s.i32(), ref(s)
         where = {"worldspace": world, "cellX": cx, "cellY": cy, "cell": cell, "x": s.f32(), "y": s.f32(), "z": s.f32()}
 
-    types, quests, npc, read_books, cleared, ingredients, words, failed = Counter(), [], {}, [], [], [], [], 0
+    types, quests, npc, read_books, cleared, ingredients, words, failed, actor = Counter(), [], {}, [], [], [], [], 0, {}
     w = Cur(body, cf_at - base)
     for _ in range(cf_n):
         fid = ref(w)
@@ -146,35 +161,78 @@ def read(path):
         len1, len2 = w.u(size), w.u(size)
         blob = w.raw(len1)
         kind &= 0x3F
-        label = TYPES[kind] if kind < len(TYPES) else f"type {kind}"
-        types[label] += 1
-        if len2 and label in ("QUST", "NPC_"):
+        form = TYPES[kind] if kind < len(TYPES) else f"type {kind}"
+        types[form] += 1
+        if len2 and (form in ("QUST", "NPC_") or fid == sp.PLAYER):
             blob = zlib.decompress(blob)
         try:
-            if label == "QUST":
+            if form == "QUST":
                 quests.append(_quest(Cur(blob), fid, flags, source(fid)))
-            elif label == "NPC_" and fid == 7:
-                npc = _player(Cur(blob), flags, ref, source)
-            elif label == "BOOK" and flags & 0x40:
+            elif form == "NPC_" and fid == 7:
+                npc = _player(Cur(blob), flags, ref, label)
+            elif form == "ACHR" and fid == sp.PLAYER:
+                actor = sp.player(blob, flags, ref, xp, xp_next)
+            elif form == "BOOK" and flags & 0x40:
                 read_books.append(fid)
-            elif label == "LCTN" and flags & 0x80000000:
+            elif form == "LCTN" and flags & 0x80000000:
                 cleared.append(fid)
-            elif label == "INGR" and flags & 0x80000000:
+            elif form == "INGR" and flags & 0x80000000:
                 ingredients.append(fid)
-            elif label == "WOOP":
+            elif form == "WOOP":
                 words.append(fid)
         except (SaveError, struct.error, KeyError):
             failed += 1
 
+    made, clock = {}, None
+    try:
+        made = sp.created(globals_.get(4, b"\0" * 4), ref)
+    except SaveError:
+        failed += 1
+    if 3 in globals_:
+        g = sp.global_variables(globals_[3], ref)
+        if all(i in g for i in (0x35, 0x36, 0x37, 0x38)) and 0 <= g[0x36] < 12:
+            minutes = int(g[0x38] * 60)
+            clock = f"{int(g[0x37])} {MONTHS[int(g[0x36])]}, 4E {int(g[0x35])}, {minutes // 60:02d}:{minutes % 60:02d}"
+    effects = lambda fid: ", ".join(f"{label(e)} {n(round(m, 1))}" + (f" for {t} s" if t else "") for e, m, t, _ in made[fid])
+
+    def item(fid, count, extra):
+        """(name, count, notes, FormID) of one inventory line."""
+        notes = []
+        for x in extra:
+            if sp.WORN in x or sp.WORN_LEFT in x:
+                notes.append("equipped" + (" (left hand)" if sp.WORN_LEFT in x else ""))
+            if x.get(sp.NAME, [None])[0]:
+                notes.append(f'named "{x[sp.NAME][0]}"')
+            if sp.HEALTH in x:
+                notes.append(f"improved to {x[sp.HEALTH][0]:.2f}")
+            if sp.CHARGE in x:
+                notes.append(f"charge {n(round(x[sp.CHARGE][0]))}")
+            if x.get(sp.ENCHANTMENT, [None])[0] in made:
+                notes.append("enchanted: " + effects(x[sp.ENCHANTMENT][0]))
+        shown = "Made in play: " + effects(fid) if fid in made else name_of(fid) or "(no published name)"
+        return shown, count, "; ".join(dict.fromkeys(notes)), f"{fid:08X}"
+
+    base, now = actor.get("base", {}), actor.get("now", {})
+    bag = sp.carried(actor["items"]) if "items" in actor else None
+    character = {
+        "items": None if bag is None else sorted((item(i, c, x) for i, (c, x) in bag.items()), key=lambda r: (r[0].startswith("("), r[0])),
+        "gold": None if bag is None else bag.get(0xF, (0,))[0],
+        "values": [(sp.VALUES[i], base[i], now.get(i)) for i in (24, 25, 26) if i in base],
+        "weight": base.get(31), "capacity": now.get(32),
+        "skills": [(s, base.get(6 + i), *(actor["skills"][i] if "skills" in actor else (None, None))) for i, s in enumerate(SKILLS)]
+        if base else [],
+        "perks": [label(p) for p, _ in actor.get("perks", [])], "spells": sorted({label(s) for s in actor.get("spells", [])}),
+        "unread": actor.get("unread", ["the player's record"]),
+    }
     stamp = datetime.datetime(1601, 1, 1) + datetime.timedelta(microseconds=filetime // 10)
-    hx = lambda ids: [f"{i:08X}" for i in ids]
+    hx = lambda ids: sorted(label(i) for i in ids)
     return {
         "file": path.rsplit("/", 1)[-1], "edition": "Special Edition" if version >= 12 else "Legendary Edition",
         "saveNumber": number, "name": name, "level": level, "location": location, "gameDate": game_date,
         "race": race.removesuffix("Race"), "sex": "female" if sex == 1 else "male", "xp": round(xp, 1),
         "xpNext": round(xp_next, 1), "savedUtc": stamp.strftime("%d-%m-%Y %H:%M"),
         "plugins": plugins, "lightPlugins": light, "formVersion": form_version,
-        "stats": stats, "where": where, "player": npc, "quests": quests,
+        "stats": stats, "where": where, "player": npc, "character": character, "clock": clock, "quests": quests,
         "booksRead": hx(read_books), "locationsCleared": hx(cleared), "ingredientsLearned": hx(ingredients),
         "wordsTouched": hx(words), "worldspacesVisited": hx(worldspaces), "changeForms": dict(types),
         "bytes": len(body), "changeFormsNotParsed": failed,
@@ -203,9 +261,9 @@ def _quest(c, fid, flags, src):
     return q
 
 
-def _player(c, flags, ref, source):
+def _player(c, flags, ref, label):
     p = {}
-    hexref = lambda: (lambda i: f"{i:08X} ({source(i)})")(ref(c))
+    hexref = lambda: label(ref(c))
     if flags & 0x1:
         c.u32()
         c.u16()
@@ -252,7 +310,7 @@ def md(m):
     L += ["## Character", ""]
     L += bullets([("Edition", m["edition"]), ("Save number", m["saveNumber"]), ("Race", m["race"]), ("Sex", m["sex"]),
                   ("Level", m["level"]), ("Experience to next level", f"{n(m['xp'])} of {n(m['xpNext'])}"),
-                  ("Location", m["location"]), ("Play time", play_time(m["gameDate"])),
+                  ("Gold", m["character"]["gold"]), ("Location", m["location"]), ("Date in the game", m["clock"]), ("Play time", play_time(m["gameDate"])),
                   ("Saved (UTC)", m["savedUtc"])])
     if m["where"]:
         w = m["where"]
@@ -261,18 +319,26 @@ def md(m):
                                              ("Coordinates", f"{w['x']:.0f}, {w['y']:.0f}, {w['z']:.0f}")])
     for group in dict.fromkeys(s[0] for s in m["stats"]):
         L += [f"## {group} statistics", ""] + table(["Statistic", "Value"], [(a, v) for g, a, v in m["stats"] if g == group])
-    p = m["player"]
-    if p.get("skills"):
-        L += ["## Skills and attributes (character base record)", "",
-              "Starting values stored on the character record. Levels gained in play are kept elsewhere in the save and are not "
-              "decoded; see Skill Increases under General statistics.", ""]
-        L += bullets([("Health", p["health"]), ("Magicka", p["magicka"]), ("Stamina", p["stamina"])])
-        L += table(["Skill", "Value", "Modifier"], p["skills"])
-    for key, title in (("spells", "Spells and powers"), ("shouts", "Shouts")):
-        if p.get(key):
-            L += [f"## {title} added to the character ({len(p[key])})", ""] + [f"- {x}" for x in p[key]] + [""]
+    p, who = m["player"], m["character"]
+    if who["values"]:
+        L += ["## Attributes", "", "The base value counts level-ups; the current value also counts damage, equipment and active effects.", ""]
+        L += table(["Attribute", "Base", "Current"], [(a, b, None if now is None else round(now, 1)) for a, b, now in who["values"]])
+        L += bullets([("Weight carried", who["weight"] and round(who["weight"], 1)), ("Carrying capacity", who["capacity"])])
+    if who["skills"]:
+        L += ["## Skills", ""] + table(["Skill", "Level", "Experience", "Needed for the next level"],
+                                       [(a, b, x and round(x, 1), y and round(y, 1)) for a, b, x, y in who["skills"]])
+    if who["perks"]:
+        L += [f"## Perks ({len(who['perks'])})", "", "Entries without a name are ones the game or its add-ons give out in the background.", ""]
+        L += [f"- {x}" for x in sorted(who["perks"], key=lambda x: (x[:8].isalnum() and x[8:10] == " (", x))] + [""]
+    if who["items"] is not None:
+        L += [f"## Inventory ({len(who['items'])} kinds of item)", "", "The save stores differences from the starting inventory "
+              "of the unmodified game; the counts here have it added back.", ""] + table(["Item", "Count", "Notes", "FormID"], who["items"])
+    spells = sorted({*p.get("spells", []), *who["spells"]})
+    for found, title in ((spells, "Spells, powers and abilities"), (p.get("shouts"), "Shouts")):
+        if found:
+            L += [f"## {title} ({len(found)})", ""] + [f"- {x}" for x in found] + [""]
     if p.get("factions"):
-        L += ["## Factions", ""] + table(["Faction FormID", "Rank"], p["factions"])
+        L += ["## Factions", ""] + table(["Faction", "Rank"], p["factions"])
     staged = [q for q in m["quests"] if q["stages"] or q["objectives"]]
     L += ["## Quests", "", f"{len(m['quests'])} quest records changed from the game files, {len(staged)} with stages or objectives. "
           "Quest names live in the game's plugin files, which are not installed here, so quests are listed by FormID.", ""]
@@ -287,15 +353,16 @@ def md(m):
     L += [f"## Plugins ({len(m['plugins'])} full, {len(m['lightPlugins'])} light)", ""]
     L += table(["#", "Plugin"], [(f"{i:02X}", x) for i, x in enumerate(m["plugins"])] + [(f"FE {i:03X}", x) for i, x in enumerate(m["lightPlugins"])])
     L += ["## Changed objects by type", ""] + table(["Type", "Count"], sorted(m["changeForms"].items(), key=lambda kv: -kv[1]))
-    L += ["## Not decoded", "", "The player's carried inventory and perk list sit inside the placed-player record, whose extra-data "
-          "layout this reader does not decode. Scripts (Papyrus), AI and physics state are also left unread.",
-          f"Records that failed to parse: {m['changeFormsNotParsed']}.", ""]
+    L += ["## Not decoded", "", "Scripts (Papyrus), AI and physics state are left unread, and so are the player's running "
+          "magic effects, whose layout differs per effect and is not published.",
+          f"Records that failed to parse: {m['changeFormsNotParsed']}."
+          + (f" Parts of the player's record not read in this save: {', '.join(who['unread'])}." if who["unread"] else ""), ""]
     return L
 
 
 def row(m):
     st = {a: v for _, a, v in m["stats"]}
-    cols = {"Level": m["level"], "Location": m["location"], "Save #": m["saveNumber"]}
+    cols = {"Level": m["level"], "Gold": m["character"]["gold"], "Location": m["location"], "Save #": m["saveNumber"]}
     for k in ("Days Passed", "Quests Completed", "Locations Discovered", "Dungeons Cleared", "People Killed",
               "Creatures Killed", "Dragon Souls Collected", "Words Of Power Learned", "Gold Found", "Books Read"):
         cols[k] = st.get(k)
@@ -305,4 +372,5 @@ def row(m):
 def seen(m):
     return {"Location reached": [m["location"]],
             "Quest with a completed stage": [q["id"] for q in m["quests"] if any(d & 1 for _, d in q["stages"])],
-            "Location cleared": m["locationsCleared"], "Book read": m["booksRead"]}
+            "Location cleared": m["locationsCleared"], "Book read": m["booksRead"], "Perk": m["character"]["perks"],
+            "Spell or ability": m["character"]["spells"], "Shout": m["player"].get("shouts", [])}
