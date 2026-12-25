@@ -96,7 +96,9 @@ export function renderSave(m, file) {
 
   const fac = [bars(b.byCategory)];
   for (const cat of Object.keys(b.byCategory)) fac.push(fold(`${cat} (${n(b.byCategory[cat])})`, table(["Building", "Count"], b.rows.filter((r) => r.category === cat).map((r) => [r.name, r.count]))));
+  if (m.storage.length) fac.push(fold(`Containers (${n(m.storage.length)})`, table(["Container", "Position (m)", "Contents"], m.storage.map((r) => [r.building, r.position.join(" / "), Object.entries(r.items).map(([k, v]) => `${k} ×${v}`).join(", ")]))));
   const mc = m.machines;
+  if (mc.list.length) fac.push(fold(`Every machine (${n(mc.list.length)})`, table(["Machine", "Recipe", "Clock %", "Boost %", "Productivity %", "Producing"], mc.list.map((r) => [r.machine, r.recipe, r.clock, r.boost, r.productivity ?? "", r.producing ? "yes" : "no"]))));
   fac.push(fold(`Active recipes (${mc.count} machines, ${mc.producing} producing)`, table(["Recipe", "Machine", "Count"], mc.recipes.map((r) => [r.recipe, r.machine, r.count]))));
   root.append(plate("Factory", ...fac));
 

@@ -10,6 +10,7 @@
   "time",
   "items",
   "players",
+  "storage",
   "progression",
   "buildings",
   "machines",
@@ -240,6 +241,36 @@
     }
    }
   },
+  "storage": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "building",
+     "position",
+     "items"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "building": {
+      "type": "string"
+     },
+     "position": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      }
+     },
+     "items": {
+      "type": "object",
+      "description": "item -> count",
+      "additionalProperties": {
+       "type": "integer"
+      }
+     }
+    }
+   }
+  },
   "progression": {
    "type": "object",
    "required": [
@@ -259,7 +290,10 @@
     "inventorySlots",
     "armSlots",
     "resourceSink",
-    "dropPodsLooted"
+    "dropPodsLooted",
+    "hubLevel",
+    "recipeNames",
+    "paidToward"
    ],
    "additionalProperties": false,
    "properties": {
@@ -378,6 +412,41 @@
     },
     "dropPodsLooted": {
      "type": "integer"
+    },
+    "hubLevel": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "recipeNames": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "paidToward": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "schematic",
+       "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "schematic": {
+        "type": "string"
+       },
+       "items": {
+        "type": "object",
+        "description": "item -> paid",
+        "additionalProperties": {
+         "type": "integer"
+        }
+       }
+      }
+     }
     }
    }
   },
@@ -434,6 +503,7 @@
    "required": [
     "count",
     "producing",
+    "list",
     "recipes"
    ],
    "additionalProperties": false,
@@ -443,6 +513,51 @@
     },
     "producing": {
      "type": "integer"
+    },
+    "list": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "machine",
+       "recipe",
+       "producing",
+       "clock",
+       "boost",
+       "productivity",
+       "position"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "machine": {
+        "type": "string"
+       },
+       "recipe": {
+        "type": "string"
+       },
+       "producing": {
+        "type": "boolean"
+       },
+       "clock": {
+        "type": "integer"
+       },
+       "boost": {
+        "type": "integer"
+       },
+       "productivity": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "position": {
+        "type": "array",
+        "items": {
+         "type": "integer"
+        }
+       }
+      }
+     }
     },
     "recipes": {
      "type": "array",
@@ -497,6 +612,7 @@
    "type": "object",
    "required": [
     "generators",
+    "fuel",
     "circuits",
     "targetConsumptionMW",
     "poles",
@@ -507,6 +623,13 @@
     "generators": {
      "type": "object",
      "description": "kind -> count",
+     "additionalProperties": {
+      "type": "integer"
+     }
+    },
+    "fuel": {
+     "type": "object",
+     "description": "generator: fuel -> count",
      "additionalProperties": {
       "type": "integer"
      }
@@ -598,7 +721,8 @@
     "uncollectedSlugs",
     "pickupsCollected",
     "destroyedActors",
-    "collectedRefs"
+    "collectedRefs",
+    "visitedAreas"
    ],
    "additionalProperties": false,
    "properties": {
@@ -639,6 +763,12 @@
     },
     "collectedRefs": {
      "type": "integer"
+    },
+    "visitedAreas": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
     }
    }
   },
@@ -656,7 +786,7 @@
    "properties": {
     "built": {
      "type": "object",
-     "description": "top 25",
+     "description": "kind -> count",
      "additionalProperties": {
       "type": "integer"
      }
@@ -680,14 +810,14 @@
     },
     "itemsCrafted": {
      "type": "object",
-     "description": "top 25",
+     "description": "item -> count",
      "additionalProperties": {
       "type": "integer"
      }
     },
     "itemsPickedUp": {
      "type": "object",
-     "description": "top 25",
+     "description": "item -> count",
      "additionalProperties": {
       "type": "integer"
      }

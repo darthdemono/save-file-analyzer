@@ -40,6 +40,10 @@ def stacks(o):
         if ref and ref[1] and n > 0: yield ref[1], n
 
 
+def metres(o):
+    return [round(v / 100) for v in o.get("pos", (0, 0, 0))]
+
+
 def owner_group(cls):
     k = leaf(cls)
     if k.startswith("Char_Player"): return "Player"
@@ -99,6 +103,16 @@ def summarize(save):
         pl.append({"name": p.get("mCachedPlayerName"), "position": [round(v) for v in o.get("pos", (0, 0, 0))], "items": srt(inv)})
     out["players"] = pl
 
+    # every storage container and tank that holds something, where it stands
+    held = {}
+    for o in objs:
+        own = by.get(o.get("parent", "")) if o["kind"] == "component" else None
+        if not own or owner_group(own["class"]) != "Storage": continue
+        for item, n in stacks(o):
+            if not is_fluid(item): held.setdefault(own["name"], Counter())[nice(item)] += n
+    out["storage"] = sorted(({"building": nice(by[k]["class"]), "position": metres(by[k]), "items": srt(c)} for k, c in held.items()),
+                            key=lambda r: (r["building"], r["position"]))
+
     # progression
     sch = (props("BP_SchematicManager_C").get("mPurchasedSchematics") or [])
     kinds = Counter(); tiers = {}
@@ -128,6 +142,11 @@ def summarize(save):
         "inventorySlots": uns.get("mNumTotalInventorySlots"), "armSlots": uns.get("mNumTotalArmEquipmentSlots"),
         "resourceSink": {"points": rs.get("mTotalPoints"), "levels": rs.get("mCurrentPointLevels")},
         "dropPodsLooted": len(props("FGScannableSubsystem").get("mLootedDropPods") or []),
+        "hubLevel": props("BP_TutorialIntroManager_C").get("mTradingPostLevel"),
+        "recipeNames": sorted(nice(r) for r in recipes),
+        "paidToward": [{"schematic": schematic(p["schematic"][1]),
+                        "items": srt(Counter({nice(i["ItemClass"][1]): i["Amount"] for i in p.get("ItemCost") or [] if i.get("Amount")}))}
+                       for p in sm.get("mPaidOffSchematic") or []],
     }
 
     # buildings (entities plus the lightweight instances that foundations and walls live in)
@@ -151,9 +170,11 @@ def summarize(save):
         if not cls(o).startswith("Build_") or not r or not r[1]: continue
         dur = p.get("mLastProductivityMeasurementDuration") or 0
         mach.append({"machine": nice(o["class"]), "recipe": nice(r[1]), "producing": bool(p.get("mIsProducing")),
-                     "clock": round(p.get("mCurrentPotential", 1.0) * 100), "productivity": round(100 * (p.get("mLastProductivityMeasurementProduceDuration") or 0) / dur) if dur else None})
+                     "clock": round(p.get("mCurrentPotential", 1.0) * 100), "boost": round(p.get("mCurrentProductionBoost", 1.0) * 100),
+                     "productivity": round(100 * (p.get("mLastProductivityMeasurementProduceDuration") or 0) / dur) if dur else None, "position": metres(o)})
         rec[(nice(r[1]), nice(o["class"]))] += 1
-    out["machines"] = {"count": len(mach), "producing": sum(m["producing"] for m in mach),
+    mach.sort(key=lambda m: (m["machine"], m["recipe"], m["position"]))
+    out["machines"] = {"count": len(mach), "producing": sum(m["producing"] for m in mach), "list": mach,
                        "recipes": [{"recipe": r, "machine": m, "count": n} for (r, m), n in sorted(rec.items(), key=lambda kv: (-kv[1], kv[0]))]}
 
     # extraction and power
@@ -162,7 +183,9 @@ def summarize(save):
     gens = Counter(nice(o["class"]) for o in ents if cls(o).startswith(GENERATOR_KEYS))
     cons = sum((o.get("props") or {}).get("mTargetConsumption") or 0 for o in objs if o["class"].endswith("FGPowerInfoComponent") and by.get(o.get("parent", ""), {"class": ""})["class"].rsplit(".", 1)[-1].startswith("Build_"))
     out["extraction"] = {"extractors": srt(ext), "producing": srt(prod)}
-    out["power"] = {"generators": srt(gens), "circuits": max(sum(1 for o in objs if cls(o) == "FGPowerCircuit"), len(next((o["special"]["circuits"] for o in ents if cls(o) == "BP_CircuitSubsystem_C" and o.get("special")), []))),
+    fuel = Counter(f"{nice(o['class'])}: {nice(o['props']['mCurrentFuelClass'][1])}" for o in ents
+                   if cls(o).startswith(GENERATOR_KEYS) and (o["props"].get("mCurrentFuelClass") or ("", ""))[1])
+    out["power"] = {"generators": srt(gens), "fuel": srt(fuel), "circuits": max(sum(1 for o in objs if cls(o) == "FGPowerCircuit"), len(next((o["special"]["circuits"] for o in ents if cls(o) == "BP_CircuitSubsystem_C" and o.get("special")), []))),
                     "targetConsumptionMW": round(cons, 1), "poles": sum(n for c, n in census.items() if "PowerPole" in c or "PowerTower" in c), "lines": census.get("/Game/FactoryGame/Buildable/Factory/PowerLine/Build_PowerLine.Build_PowerLine_C", 0)}
 
     # logistics
@@ -184,11 +207,12 @@ def summarize(save):
                     "mercerShrines": sum(1 for o in ents if cls(o) == "BP_MercerShrine_C"),
                     "uncollectedSlugs": {"blue": slug["BP_Crystal_C"], "yellow": slug["BP_Crystal_mk2_C"], "purple": slug["BP_Crystal_mk3_C"]},
                     "pickupsCollected": len(props("FGScannableSubsystem").get("mDestroyedPickups") or []),
-                    "destroyedActors": sum(l.get("destroyed", 0) for l in save["levels"]), "collectedRefs": sum(l.get("collectables", 0) for l in save["levels"])}
+                    "destroyedActors": sum(l.get("destroyed", 0) for l in save["levels"]), "collectedRefs": sum(l.get("collectables", 0) for l in save["levels"]),
+                    "visitedAreas": sorted({nice(a[1]) for a in props("BP_GameState_C").get("mVisitedMapAreas") or []})}
     out["statistics"] = {
-        "built": srt(Counter({nice(k[1]): sum(n for _, n in (v or {}).get("BuiltPerPlayer", [])) for k, v in pairs(st.get("mActorsBuiltCount"))}), 25),
+        "built": srt(Counter({nice(k[1]): sum(n for _, n in (v or {}).get("BuiltPerPlayer", [])) for k, v in pairs(st.get("mActorsBuiltCount"))})),
         "dismantled": sum(n for _, v in pairs(st.get("mActorsBuiltCount")) for _, n in (v or {}).get("DismantledPerPlayer", [])),
         "creaturesKilled": srt(Counter({nice(k[1]): n for k, n in pairs(st.get("mCreaturesKilledCount"))})),
         "consumablesConsumed": srt(Counter({nice(k[1]): n for k, n in pairs(st.get("mConsumablesConsumedCount"))})),
-        "itemsCrafted": srt(amounts(st.get("mItemsManuallyCraftedCount")), 25), "itemsPickedUp": srt(amounts(st.get("mItemsPickedUp")), 25)}
+        "itemsCrafted": srt(amounts(st.get("mItemsManuallyCraftedCount"))), "itemsPickedUp": srt(amounts(st.get("mItemsPickedUp")))}
     return out

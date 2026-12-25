@@ -35,6 +35,9 @@ function* stacks(o) {
   }
 }
 
+const metres = (o) => (o.pos || [0, 0, 0]).map((v) => pyRound(v / 100));
+const cmpPos = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
 function ownerGroup(cls) {
   const k = leaf(cls);
   if (k.startsWith("Char_Player")) return "Player";
@@ -102,6 +105,19 @@ export function summarize(save) {
     out.players.push({ name: p.mCachedPlayerName ?? null, position: (o.pos || [0, 0, 0]).map((v) => pyRound(v)), items: srt(inv) });
   }
 
+  const held = new Map();
+  for (const o of objs) {
+    const own = o.kind === "component" ? by.get(o.parent || "") : null;
+    if (!own || ownerGroup(own.class) !== "Storage") continue;
+    for (const [item, n] of stacks(o)) {
+      if (isFluid(item)) continue;
+      if (!held.has(own.name)) held.set(own.name, {});
+      add(held.get(own.name), nice(item), n);
+    }
+  }
+  out.storage = [...held].map(([k, c]) => ({ building: nice(by.get(k).class), position: metres(by.get(k)), items: srt(c) }))
+    .sort((a, b) => cmp(a.building, b.building) || cmpPos(a.position, b.position));
+
   const sch = props("BP_SchematicManager_C").mPurchasedSchematics || [];
   const kinds = {}, tiers = {};
   for (const [, path] of sch) {
@@ -133,6 +149,13 @@ export function summarize(save) {
     inventorySlots: uns.mNumTotalInventorySlots ?? null, armSlots: uns.mNumTotalArmEquipmentSlots ?? null,
     resourceSink: { points: rs.mTotalPoints ?? null, levels: rs.mCurrentPointLevels ?? null },
     dropPodsLooted: (props("FGScannableSubsystem").mLootedDropPods || []).length,
+    hubLevel: props("BP_TutorialIntroManager_C").mTradingPostLevel ?? null,
+    recipeNames: recipes.map(nice).sort(),
+    paidToward: (sm.mPaidOffSchematic || []).map((p) => {
+      const c = {};
+      for (const i of p.ItemCost || []) if (i.Amount) c[nice(i.ItemClass[1])] = i.Amount;
+      return { schematic: schematic(p.schematic[1]), items: srt(c) };
+    }),
   };
 
   const census = {};
@@ -151,11 +174,14 @@ export function summarize(save) {
     const p = o.props, r = p.mCurrentRecipe;
     if (!cls(o).startsWith("Build_") || !r || !r[1]) continue;
     const dur = p.mLastProductivityMeasurementDuration || 0;
-    mach.push({ producing: !!p.mIsProducing });
+    mach.push({ machine: nice(o.class), recipe: nice(r[1]), producing: !!p.mIsProducing,
+      clock: pyRound((p.mCurrentPotential ?? 1) * 100), boost: pyRound((p.mCurrentProductionBoost ?? 1) * 100),
+      productivity: dur ? pyRound((100 * (p.mLastProductivityMeasurementProduceDuration || 0)) / dur) : null, position: metres(o) });
     add(rec, nice(r[1]) + "\u0000" + nice(o.class));
   }
+  mach.sort((a, b) => cmp(a.machine, b.machine) || cmp(a.recipe, b.recipe) || cmpPos(a.position, b.position));
   out.machines = {
-    count: mach.length, producing: mach.filter((m) => m.producing).length,
+    count: mach.length, producing: mach.filter((m) => m.producing).length, list: mach,
     recipes: Object.entries(rec).map(([k, n]) => { const [r, m] = k.split("\u0000"); return [r, m, n]; })
       .sort((a, b) => b[2] - a[2] || cmp(a[0], b[0]) || cmp(a[1], b[1])).map(([r, m, n]) => ({ recipe: r, machine: m, count: n })),
   };
@@ -172,8 +198,13 @@ export function summarize(save) {
   }
   const circuitSub = ents.find((o) => cls(o) === "BP_CircuitSubsystem_C" && o.special);
   out.extraction = { extractors: srt(ext), producing: srt(prod) };
+  const fuel = {};
+  for (const o of ents) {
+    const f = (o.props.mCurrentFuelClass || ["", ""])[1];
+    if (cls(o).startsWith("Build_Generator") && f) add(fuel, `${nice(o.class)}: ${nice(f)}`);
+  }
   out.power = {
-    generators: srt(gens),
+    generators: srt(gens), fuel: srt(fuel),
     circuits: Math.max(objs.filter((o) => cls(o) === "FGPowerCircuit").length, circuitSub ? circuitSub.special.circuits.length : 0),
     targetConsumptionMW: pyRound(cons, 1),
     poles: sum(Object.entries(census).filter(([c]) => c.includes("PowerPole") || c.includes("PowerTower")).map(([, n]) => n)),
@@ -206,12 +237,13 @@ export function summarize(save) {
     uncollectedSlugs: { blue: slug("BP_Crystal_C"), yellow: slug("BP_Crystal_mk2_C"), purple: slug("BP_Crystal_mk3_C") },
     pickupsCollected: (props("FGScannableSubsystem").mDestroyedPickups || []).length,
     destroyedActors: sum(save.levels.map((l) => l.destroyed || 0)), collectedRefs: sum(save.levels.map((l) => l.collectables || 0)),
+    visitedAreas: [...new Set((props("BP_GameState_C").mVisitedMapAreas || []).map((a) => nice(a[1])))].sort(),
   };
   out.statistics = {
-    built: srt(built, 25),
+    built: srt(built),
     dismantled: sum(pairs(st.mActorsBuiltCount).flatMap(([, v]) => ((v || {}).DismantledPerPlayer || []).map(([, n]) => n))),
     creaturesKilled: srt(kv(st.mCreaturesKilledCount)), consumablesConsumed: srt(kv(st.mConsumablesConsumedCount)),
-    itemsCrafted: srt(amounts(st.mItemsManuallyCraftedCount), 25), itemsPickedUp: srt(amounts(st.mItemsPickedUp), 25),
+    itemsCrafted: srt(amounts(st.mItemsManuallyCraftedCount)), itemsPickedUp: srt(amounts(st.mItemsPickedUp)),
   };
   return out;
 }
