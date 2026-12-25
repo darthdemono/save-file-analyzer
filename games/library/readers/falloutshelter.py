@@ -258,6 +258,160 @@ def objective(db, o):
     return text, ", ".join(count)
 
 
+# Enum names as in the MIT-licensed dneverson/fallout-shelter-save-editor, from the game's enums.
+EMERGENCY = {0: "none", 1: "rush", 2: "random"}
+HOLIDAY = {0: "none", 1: "Xmas", 2: "Halloween", 3: "Thanksgiving"}
+LOOT = {1: "Weapon", 2: "Outfit", 3: "Stimpaks", 4: "RadAway", 5: "Caps", 6: "Nuka-Cola Quantum", 7: "Pet", 8: "Dweller", 9: "Recipe",
+        10: "Recipe parts", 11: "Junk", 12: "Lunchbox", 13: "Pet carrier", 14: "Mr. Handy box", 15: "Quest clue", 16: "Specific item",
+        17: "Mr. Handy", 18: "Poker chips"}
+
+
+def where(db, r):
+    return f"{room_name(db, r['type'])} ({r['row']},{r['col']})"
+
+
+def left(seconds):
+    return duration(seconds) if seconds >= 60 else f"{seconds:.0f} s"
+
+
+def incidents(m, db):
+    v = m["vault"]
+    e = v.get("emergencyData", {})
+    L = ["## Incidents and damage", ""]
+    L += bullets([("Vault-wide emergency type", EMERGENCY.get(e.get("mode"), e.get("mode"))),
+                  *((f"{k} used by the emergency", f"{e.get('consumed' + k, 0):,.0f}" if e.get("consumed" + k) else None)
+                    for k in ("Food", "Water", "Energy"))])
+    rows = [(where(db, r), words(r.get("currentStateName", "")), EMERGENCY.get(r.get("currentState", {}).get("mode") or None),
+             f"{r.get('roomHealth', {}).get('damageValue', 0):,.0f}", "yes" if r.get("broken") else "")
+            for r in v["rooms"] if r.get("currentStateName") not in (None, "Idle", "Working") or r.get("broken")
+            or r.get("roomHealth", {}).get("damageValue")]
+    return L + (table(["Room", "State", "Type", "Damage", "Broken"], rows) if rows else ["No damaged room or running incident.", ""])
+
+
+def timers(m, db):
+    """Task ids point into taskMgr; times are vault-clock seconds."""
+    mgr, v = m.get("taskMgr", {}), m["vault"]
+    now = mgr.get("time", 0)
+    tasks = {t.get("id"): t for t in mgr.get("tasks", [])}
+    rows = []
+
+    def add(what, task_id):
+        t = tasks.get(task_id)
+        if t and t["endTime"] - now >= 1:
+            rows.append((what, left(t["endTime"] - now), left(t["endTime"] - t["startTime"]), "yes" if t.get("paused") else ""))
+
+    for r in v["rooms"]:
+        state = r.get("currentState", {})
+        if r["type"] == "Radio":
+            add(f"{where(db, r)}: broadcast", state.get("taskId"))
+        add(f"{where(db, r)}: pregnancy or partnering", state.get("breedingTaskId"))
+        add(f"{where(db, r)}: rush penalty", r.get("rushTask"))
+    add("Objectives daily cycle", m.get("objectiveMgr", {}).get("taskID"))
+    add("Quest daily cycle", m.get("completedQuestDataManager", {}).get("taskID"))
+    add("Deathclaw cooldown", m.get("DeathclawManager", {}).get("deathclawCooldownID"))
+    L = ["## Timers", "", "Time left as of the save.", ""]
+    L += table(["What", "Left", "Full length", "Paused"], rows) if rows else []
+    stranger = m.get("MysteriousStranger", {})
+    L += bullets([("Mysterious Stranger", words(stranger.get("currentState", "")).lower() or None),
+                  ("Stranger appears in", left(stranger["remainingTimeToAppear"]) if "remainingTimeToAppear" in stranger else None)])
+
+    people = {d["serializeId"]: d for d in m["dwellers"]["dwellers"]}
+    training, crafting = [], []
+    for r in v["rooms"]:
+        stat = db.get("training", {}).get(r["type"])
+        for slot in r.get("slots", []):
+            d = people.get(slot.get("dwellerID"))
+            if d:
+                values = d.get("stats", {}).get("stats", [])
+                i = ("Strength", "Perception", "Endurance", "Charisma", "Intelligence", "Agility", "Luck").index(stat) + 1 if stat else 0
+                training.append((person(d), where(db, r), stat, values[i]["value"] if i and i < len(values) else None,
+                                 "yes" if slot.get("needLvUp") else ""))
+        item = r.get("CraftingItemId")
+        if item:
+            kind = "weapons" if item in db.get("weapons", {}) else "outfits"
+            crafting.append((where(db, r), label(db, kind, item), ", ".join(label(db, "junk", i) for i in r.get("IngredientItemIds", [])),
+                             duration(r.get("CompletedTime", 0))))
+    if training:
+        L += ["### In training", ""] + table(["Dweller", "Room", "Stat", "Current", "Level up waiting"], training)
+    if crafting:
+        L += ["### Being crafted", ""] + table(["Room", "Item", "Junk used", "Worked so far"], crafting)
+    return L
+
+
+def family(m, db):
+    """relations.ascendants is two parents then four grandparents; unique characters have their own negative id."""
+    people = m["dwellers"]["dwellers"]
+    unique = db.get("ascendancy", {})
+    by_id = {unique.get(d.get("uniqueData"), d["serializeId"]): person(d) for d in people}
+    special = {i: db.get("unique", {}).get(k, k) for k, i in unique.items()}
+
+    def kin(ids):
+        return ", ".join(by_id.get(i) or special.get(i) or "no longer in the vault" for i in ids if i != -1)
+
+    rows = []
+    for d in sorted(people, key=person):
+        up = d.get("relations", {}).get("ascendants", [])
+        born = d.get("lastChildBorn", -1)
+        if kin(up) or born >= 0:
+            rows.append((person(d), kin(up[:2]), kin(up[2:]), int(born // 86400) if born >= 0 else None))
+    return ["## Family", ""] + table(["Dweller", "Parents", "Grandparents", "Last child (vault day)"], rows) if rows else []
+
+
+def themes_applied(m, db):
+    special, v = m.get("specialTheme", {}), m["vault"]
+    chosen = special.get("themeByRoomType", {})
+    L = ["## Decorations and applied themes", ""]
+    L += bullets([("Holiday decoration setting", HOLIDAY.get(v.get("VaultTheme"), v.get("VaultTheme"))),
+                  ("Theme chosen per room type", ", ".join(f"{room_name(db, k)}: {words(t)}" for k, t in chosen.items()) or "none"),
+                  ("Last overall theme", words(special.get("lastOverallTheme", "")) or None),
+                  ("Rooms with a placed decoration", sum(bool(r.get("assignedDecoration")) for r in v["rooms"])),
+                  ("Decorations collected", len(m.get("survivalW", {}).get("decorations", [])))])
+    events = special.get("eventsThemes", {})
+    if events:
+        L += table(["Holiday theme", "Parts", "Crafted"], [
+            (words(k), (t.get("extraData") or {}).get("partsCollectedCount"), bool((t.get("extraData") or {}).get("IsCrafted")))
+            for k, t in events.items()])
+    return L
+
+
+def progress(m, db):
+    L = []
+    last = m.get("questDataManager", {}).get("questTeam", {}).get("QuestLootObtained", {}).get("Loots", [])
+    rows = []
+    for x in last:
+        kind, key = x.get("LootType"), x.get("LootID")
+        resource = kind in (3, 4, 5, 6, 12, 13, 14)  # no item id, only an amount
+        item = "" if resource else next((label(db, k, key) for k in ("weapons", "outfits", "junk", "pets") if key in db.get(k, {})), words((key or "").removeprefix("L_")))
+        rows.append((LOOT.get(kind, f"type {kind}"), item, x.get("LootQuantity"), x.get("FromVaultQuantity") or None))
+    if rows:
+        L += ["## Loot held by the last quest team", ""] + table(["Kind", "Item", "Quantity", "Of which taken from the vault"], rows)
+    locked = m.get("unlockableMgr", {}).get("objectivesInProgress", [])
+    if locked:
+        L += ["## Room unlocks still counting", ""] + table(["Room unlock", "Counted so far"], [
+            (words(o["objectiveID"].removesuffix("Unlock")), ", ".join(str(r.get("currentCount")) for r in o.get("requirements", [])))
+            for o in locked])
+    data, ratings = m.get("completedQuestDataManager", {}), m.get("ratingMgr", {})
+    standalone = data.get("standaloneQuestPicker", {}).get("currentStandalone")
+    surprise = m["vault"].get("wasteland", {}).get("lastSurpriseQuest")
+    waiting = {x.get("dwellerId") for x in m.get("dwellerSpawner", {}).get("dwellersWaiting", [])}
+    L += ["## Other counters", ""] + bullets([
+        ("Standalone quest on offer", standalone and label(db, "quests", standalone)),
+        ("Last surprise quest", surprise and label(db, "quests", surprise)),
+        ("Wasteland teams ever sent", m["vault"].get("wasteland", {}).get("allTimeTeamsCounter")),
+        ("Week rating", ratings.get("weekRating") if ratings.get("hasWeekRating") else None),
+        ("Waiting at the door", ", ".join(sorted(person(d) for d in m["dwellers"]["dwellers"] if d["serializeId"] in waiting)) or None),
+        ("Clues found", ", ".join(label(db, "quests", q) for q in data.get("foundClues", [])) or None)])
+    tutorial = m.get("tutorialManager", {})
+    if tutorial:
+        flags = {k.removeprefix("Contextual"): v for k, v in tutorial.items() if k.startswith("Contextual")}
+        L += ["## Tutorial", ""] + bullets([
+            ("Phase", words(tutorial.get("phase", ""))), ("Tutorial skipped", bool(tutorial.get("skippedTutorial"))),
+            ("Quest tutorial completed", bool(tutorial.get("questTutorialCompleted"))),
+            (f"Hint flags set ({sum(map(bool, flags.values()))} of {len(flags)})", ", ".join(words(k) for k, v in flags.items() if v)),
+            ("Hint flags not set", ", ".join(words(k) for k, v in flags.items() if not v) or "none")])
+    return L
+
+
 def md(m):
     db = names()
     v, people = m["vault"], m["dwellers"]["dwellers"]
@@ -337,6 +491,7 @@ def md(m):
     themes = m.get("survivalW", {}).get("collectedThemes", {}).get("themeList", [])
     L += ["### Room themes", ""] + table(["Theme", "Parts", "Crafted"], [
         (words(t["id"]), (t.get("extraData") or {}).get("partsCollectedCount"), bool((t.get("extraData") or {}).get("IsCrafted"))) for t in themes])
+    L += themes_applied(m, db) + incidents(m, db) + timers(m, db) + family(m, db) + progress(m, db)
     L += quest_report(m, db) + activity(m, db)
 
     slots = [s.get("objective", {}) for s in m.get("objectiveMgr", {}).get("slotArray", [])]
@@ -349,8 +504,8 @@ def md(m):
 
     L += ["## Statistics", ""] + table(["Figure", "Value"], [
         (words(k)[:1].upper() + words(k)[1:], date(value) if k == "measuringSince" else value) for k, value in stat.items() if isinstance(value, (int, float))])
-    L += ["## Not read", "", "Season pass (spd.dat, a separate file), room timers and tasks (ids only), incident state, tutorial flags "
-          "and room decorations.", ""]
+    L += ["## Not read", "", "Season pass (spd.dat, a separate file). The happiness modifier types, the random generator state, "
+          "production cycle length and the numbers behind a raider attack need the game executable.", ""]
     return L
 
 

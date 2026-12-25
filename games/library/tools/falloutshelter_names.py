@@ -26,6 +26,8 @@ def build(folder):
         "rooms": {k: v["name"] for k, v in load("room-metadata")["rooms"].items()},
         "unlocks": load("unlockables")["roomUnlocks"],
         "recipes": load("unlockables")["recipes"],
+        "ascendancy": {k: v["ascendancyId"] for k, v in load("unique-dwellers").items() if v.get("ascendancyId", -1) != -1},
+        "training": {k: v["primaryStat"] for k, v in load("room-metadata")["rooms"].items() if v.get("class") == "Training"},
         "quests": {q["m_questName"]: words.get(q["m_questTitleLocID"], q["m_questName"]) for q in quests["quests"]},
         "questlines": [[line["title"], [n for node in line["nodes"] for n in node["questNames"]]] for line in quests["questlines"]],
         "objectives": {o["m_objectiveID"]: text.get(o["m_descriptionLocalizerKey"], o["m_objectiveID"]) for o in load("objectives")["objectives"]},

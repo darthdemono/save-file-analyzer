@@ -19,7 +19,12 @@ def save(folder, name, caps):
     vault = {"VaultName": "101", "storage": {"resources": {"Nuka": caps}},
              "rooms": [{"type": "Cafeteria", "row": 1, "col": 2, "dwellers": [1]}],
              "inventory": {"items": [{"id": "ToyCar", "type": "Junk"}]}}
-    data = json.dumps({"vault": vault, "dwellers": {"dwellers": [dweller]}, "deviceName": "SOMEPC"}).encode()
+    vault["rooms"].append({"type": "Radio", "row": 3, "col": 0, "currentStateName": "RoomEmergency", "rushTask": 7,
+                           "currentState": {"mode": 2}, "roomHealth": {"damageValue": 50}})
+    dweller["relations"] = {"ascendants": [99, -1, -1, -1, -1, -1]}
+    data = json.dumps({"vault": vault, "dwellers": {"dwellers": [dweller]}, "deviceName": "SOMEPC",
+                       "taskMgr": {"time": 100, "tasks": [{"id": 7, "startTime": 40, "endTime": 640}]},
+                       "tutorialManager": {"phase": "Phase5", "ContextualJunk": True, "ContextualLuck": False}}).encode()
     data += bytes([16 - len(data) % 16]) * (16 - len(data) % 16)
     e = Cipher(algorithms.AES(F.KEY), modes.CBC(F.IV)).encryptor()
     path = Path(folder, name)
@@ -37,6 +42,10 @@ class FalloutShelter(unittest.TestCase):
             text = "\n".join(F.md(F.read(a)))
             self.assertIn("| Ada Test | 7 | Legendary | F | 1 | 2 | 3 | 4 | 5 | 6 | 7 |", text)
             self.assertNotIn("SOMEPC", text)
+            self.assertRegex(text, r"\| [^|]* \(3,0\) \| Room Emergency \| random \| 50 \|")
+            self.assertRegex(text, r"rush penalty \| [^|]*9")
+            self.assertIn("no longer in the vault", text)
+            self.assertIn("Hint flags set (1 of 2)", text)
             self.assertIn("Saves read:** 2", combined(F, [a, b]))
 
     def test_not_a_save(self):
