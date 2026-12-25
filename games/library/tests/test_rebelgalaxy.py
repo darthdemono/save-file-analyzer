@@ -22,6 +22,9 @@ class RebelGalaxy(unittest.TestCase):
         finally:
             R.read = real
 
+    def test_guild_rank(self):
+        self.assertEqual([R.rank(v) for v in (499, 500, 668, 711, 1000)], [0, 1, 4, 5, 10])
+
     def test_names(self):
         self.assertEqual(R.post("Asteroidstationneutral2"), "Neutral")
         self.assertEqual(R.post("Stationnmilitary"), "Military")

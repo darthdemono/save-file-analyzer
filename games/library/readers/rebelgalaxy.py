@@ -4,6 +4,7 @@ No public format description exists. Read here: the header, the player's ship an
 weapons, and every named record (ships, stations, sectors, missions, people)."""
 import re, struct, zlib
 from collections import Counter
+from math import ceil
 
 from lib.common import SaveError, base, blob, bullets, duration, mtime, table, when
 from lib import rebelgalaxy_stations
@@ -133,9 +134,18 @@ PUBLIC = {"Human Neutral": "Citizenry", "Human Military": "System Militia", "Hum
 STATUS = ("Hostile", "Friendly", "Neutral")  # relation codes 0, 1, 2
 
 
+GUILDS = ("Merchant Guild", "Mercenary Guild", "Harvester Guild")
+
+
+def rank(standing):
+    """Guild rank as RebelGalaxy.exe works it out: 0 below 500, then one rank for every 50 started."""
+    return 0 if standing < 500 else max(1, ceil((standing - 500) / 50))
+
+
 def standings(row):
-    """(public name, status, standing) from the player's own row, best standing first."""
-    rows = [(PUBLIC[f], STATUS[c], round(v, 1)) for f, (c, v) in zip(FACTIONS, row) if f in PUBLIC]
+    """(public name, status, standing, guild rank) from the player's own row, best standing first.
+    The game itself turns Hostile at -300 and Friendly at 300."""
+    rows = [(PUBLIC[f], STATUS[c], round(v, 1), rank(v) if f in GUILDS else "") for f, (c, v) in zip(FACTIONS, row) if f in PUBLIC]
     return sorted(rows, key=lambda r: -r[2])
 
 
@@ -199,7 +209,7 @@ def md(m):
     L += ["## Weapons fitted", ""] + table(["Weapon", "Type"], [(a, weapon(b)) for a, b in m["weapons"]])
     L += ["## Fitted equipment", ""] + table(["Kind", "Item", "Shop price", "Stored multiplier"], m["fitted"])
     L += ["## Stored equipment", ""] + table(["Kind", "Item", "Shop price", "Stored multiplier"], m["stored"])
-    L += ["## Faction standing", ""] + table(["Name", "Status", "Standing"], standings(m["standing"][0]))
+    L += ["## Faction standing", ""] + table(["Name", "Status", "Standing", "Guild rank"], standings(m["standing"][0]))
     shown = [i for i, f in enumerate(FACTIONS) if f in PUBLIC]
     L += fold("Standing of every faction with every other", table(["Faction", *[PUBLIC[FACTIONS[i]] for i in shown]], [
         (PUBLIC[FACTIONS[i]], *[whole(m["standing"][i][j][1]) for j in shown]) for i in shown]))
