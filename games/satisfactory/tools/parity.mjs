@@ -44,7 +44,8 @@ for (const f of files) {
   entries.push({ summary: js.summary, name: path.basename(f), size: fs.statSync(f).size });
 }
 if (files.length > 1) {
-  const pyDoc = execFileSync("python3", [path.join(root, "sat_to_md.py"), ...process.argv.slice(2)], { maxBuffer: 1 << 30 }).toString();
+  const pyDoc = execFileSync("python3", [path.join(root, "sat_to_md.py"), ...process.argv.slice(2)], { maxBuffer: 1 << 30 }).toString()
+    .replace(/## About this file\n\n(?:- .*\n)+\n/, ""); // added by the command line only
   const jsDoc = combined(entries);
   if (pyDoc === jsDoc) console.log("ok   combined document");
   else { bad++; const a = pyDoc.split("\n"), b = jsDoc.split("\n"); const i = a.findIndex((l, k) => l !== b[k]); console.log(`FAIL combined at line ${i + 1}:\n  py: ${a[i]}\n  js: ${b[i]}`); }
