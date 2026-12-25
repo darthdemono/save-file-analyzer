@@ -4,7 +4,7 @@ from lib.rebelgalaxy_pak import catalogue
 from lib.rebelgalaxy_world import sellers, station_of
 
 
-def md(m, reward):
+def md(m):
     game = catalogue() or {"commodities": {}, "items": []}
     goods = lambda n: game["commodities"].get(n, (f"Commodity {n}", None))
     stations, seen = {}, set()
@@ -32,8 +32,9 @@ def md(m, reward):
         shop = sellers(model)
         L += [f"### {name}", "", f"Station model: {model or 'no station object in the save'}. Shops as: {', '.join(shop).title() or 'unknown'}.", ""]
         if m["boards"].get(location):
-            L += ["#### Mission board", ""] + table(["Title", "Client", "Target", "Reward", "Text"],
-                                                 [(t, c, g, reward(x), x.replace("|", "/")) for t, c, g, x in m["boards"][location]])
+            L += ["#### Mission board", ""] + table(["Title", "Client", "Target", "Reward", "Units", "Target position", "Text"], [
+                (x["title"], x["client"], x["target"], x["reward"] or None, x["units"] or None,
+                 "; ".join(", ".join(f"{v:,.0f}" for v in p) for p in x["points"]), x["text"].replace("|", "/")) for x in m["boards"][location]])
         market = m["markets"].get(location)
         if market:
             rows = []

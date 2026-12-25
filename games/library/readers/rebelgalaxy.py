@@ -8,7 +8,7 @@ from collections import Counter
 from lib.common import SaveError, base, blob, bullets, duration, mtime, table, when
 from lib import rebelgalaxy_stations
 from lib.rebelgalaxy_pak import catalogue
-from lib.rebelgalaxy_world import boards, markets
+from lib.rebelgalaxy_save import FACTIONS, parse
 
 NAME = "Rebel Galaxy"
 SUFFIXES = (".zbs", ".zbs_bkup")
@@ -51,16 +51,13 @@ def read(path):
         raise SaveError(f"not a Rebel Galaxy save: {e}") from e
     if len(d) < 200 or struct.unpack_from("<H", d, 0)[0] > 500:
         raise SaveError("not a Rebel Galaxy save")
-    play, other = struct.unpack_from("<2d", d, 10)
-    p, head = 28, []
-    for _ in range(2):
-        size = struct.unpack_from("<H", d, p)[0]
-        head.append(d[p + 2 : p + 2 + size].decode("utf-8", "replace"))
-        p += 2 + size
-    worth, *counters = struct.unpack_from("<19I", d, p)  # the header figure is net worth, not cash
+    try:
+        game_save = parse(d)
+    except (ValueError, IndexError, struct.error) as e:
+        raise SaveError(f"cannot read this Rebel Galaxy save: {e}") from e
+    player = game_save["player"]
     found = strings(d)
-    cash, ship, weapons, entities, plain = None, None, [], [], []
-    end = None
+    ship, weapons, entities, plain = None, [], [], []
     i = 0
     while i < len(found):
         off, text = found[i]
@@ -69,9 +66,6 @@ def read(path):
             kind = nxt[1]
             if "/PLAYERSHIPS/" in kind and ship is None:
                 ship = (text, pretty(kind).split(" / ")[-1])
-                end = nxt[0] + 2 + len(kind.encode())
-                if len(d) >= end + 109:  # spendable credits sit at a fixed spot after the player ship path
-                    cash = struct.unpack_from("<I", d, end + 105)[0]
             elif "/WEAPONS/" in kind:  # the player's ship comes first; later turrets belong to others
                 if ship and not entities and "/PLAYER_" in kind:
                     weapons.append((text, pretty(kind).split("Player ", 1)[-1]))
@@ -82,12 +76,6 @@ def read(path):
         if not text.startswith("MEDIA/"):
             plain.append((off, text))
         i += 1
-    fitted = []
-    if ship and catalogue():  # equipment is stored as item numbers between the player ship and the next object
-        stop = next((o for o, t in found if o > end and t.startswith("MEDIA/") and "/PLAYER" not in t), end + 4000)
-        block = d[end:stop]
-        fitted = [(i["group"], i["name"], i["price"]) for i in catalogue()["items"]
-                  if i["id"] and i["group"] != "Ships" and struct.pack("<I", i["id"] & 0xFFFFFFFF) in block]
     stations = {name: pretty(k) for name, k in entities if "STATION" in k or "GUILD" in k}
     ships = Counter((name, pretty(k)) for name, k in entities if "/SHIPS/" in k and name not in stations)
     objects = Counter(pretty(k) for _, k in entities if "/OBJECTS/" in k)
@@ -101,11 +89,31 @@ def read(path):
     known = set(sectors) | set(stations)
     for _, names in missions.values():
         people.update(n for n in names if len(n.split()) >= 2 and n not in known)
-    return {"path": str(path), "version": struct.unpack_from("<H", d, 0)[0], "play_seconds": play, "second_clock": other,
-            "ship_name": head[0], "tracked": head[1], "credits": cash, "net_worth": worth, "counters": counters, "ship": ship,
-            "weapons": weapons, "fitted": sorted(fitted), "stations": stations, "ships": ships, "objects": objects, "sectors": sectors,
+    game = catalogue() or {"commodities": {}, "items": []}
+    items = {i["id"] & 0xFFFFFFFF: i for i in game["items"] if i["id"]}
+    good = lambda n: game["commodities"].get(n, (f"Commodity {n}", None))[0]
+    gear = lambda entries: sorted((items[i]["group"], items[i]["name"], items[i]["price"], mult) if i in items
+                                  else ("", f"Item {i}", None, mult) for i, mult in entries)
+    boards_by_station = {p["name"]: p["missions"] for p in game_save["places"] if p["missions"]}
+    markets_by_place = {p["name"]: {"history": p["history"], "reference": [x[:3] for x in p["reference"]]}
+                        for p in game_save["places"] if any(map(any, p["history"]))}
+    fleet_numbers = {}
+    for o in game_save["objects"]:
+        row_ = fleet_numbers.setdefault(o["name"], [0, o["hull"], o["hull"], 0.0, 0.0])
+        row_[0] += 1
+        row_[1], row_[2] = min(row_[1], o["hull"]), max(row_[2], o["hull"])
+        row_[3] = max(row_[3], max(s[0] for s in o["shields"]))
+        row_[4] = max(row_[4], max(s[1] for s in o["shields"]))
+    return {"path": str(path), "version": game_save["version"], "play_seconds": game_save["play_seconds"],
+            "saved_at": game_save["saved_at"], "ship_name": game_save["ship_name"], "tracked": game_save["tracked"],
+            "credits": player["credits"], "net_worth": game_save["net_worth"], "ship": ship, "weapons": weapons,
+            "hull": player["hull"], "shields": player["shields"], "position": player["position"],
+            "cargo": [(good(i), units, "mission cargo" if flag else "") for i, flag, units in player["cargo"]],
+            "fitted": gear(game_save["fitted"]), "stored": gear(game_save["stored"]),
+            "standing": game_save["standing"], "accepted": game_save["missions"], "object_numbers": fleet_numbers,
+            "stations": stations, "ships": ships, "objects": objects, "sectors": sectors,
             "missions": [(title, text, ", ".join(names)) for text, (title, names) in missions.items()],
-            "boards": boards(plain), "markets": markets(d, plain)}
+            "boards": boards_by_station, "markets": markets_by_place}
 
 
 KINDS = (("Bounty on a named pirate", r"Bounty|Tyrant|Interloper"), ("Assassination", r"Junk Field|Anonymous|Target|Get "),
@@ -146,6 +154,11 @@ def fleet(ships):
     return sorted(((maker, hull, n) for (maker, hull), n in out.items()), key=lambda r: (r[0], -r[2]))
 
 
+def whole(v):
+    """Rounded, or blank for the unset (not a number) floats the game writes."""
+    return round(v) if abs(v) < 1e12 else None
+
+
 def fold(title, body):
     return ["<details>", f"<summary>{title}</summary>", "", *body, "</details>", ""]
 
@@ -163,8 +176,20 @@ def md(m):
                   ("Sectors recorded", len(m["sectors"])), ("Stations in the save", len(m["stations"])),
                   ("Ships in the saved world", sum(m["ships"].values())), ("File time", when(mtime(m["path"]))),
                   ("Save version", m["version"])])
+    L += ["## Your ship", ""] + bullets([("Hull points", whole(m["hull"])), ("Position", ", ".join(f"{v:,.0f}" for v in m["position"])),
+                                        ("Saved on", when(m["saved_at"]))])
+    L += ["Each shield side stores two numbers; the first changes between saves, the second is steady.", ""]
+    L += table(["Shield side", "First", "Second"], [(n + 1, whole(a), whole(b)) for n, (a, b) in enumerate(m["shields"])])
+    L += ["## Cargo hold", ""] + table(["Good", "Units", "Note"], m["cargo"])
     L += ["## Weapons fitted", ""] + table(["Weapon", "Type"], [(a, weapon(b)) for a, b in m["weapons"]])
-    L += ["## Fitted equipment", ""] + table(["Kind", "Item", "Shop price"], m["fitted"])
+    L += ["## Fitted equipment", ""] + table(["Kind", "Item", "Shop price", "Stored multiplier"], m["fitted"])
+    L += ["## Stored equipment", ""] + table(["Kind", "Item", "Shop price", "Stored multiplier"], m["stored"])
+    L += ["## Faction standing", "", "Your standing with each faction. The relation code is the game's own: 0, 1 or 2.", ""]
+    L += table(["Faction", "Standing", "Relation code"], [(f, round(v, 1), c) for f, (c, v) in zip(FACTIONS, m["standing"][0])])
+    L += fold("Standing of every faction with every other", table(["Faction", *FACTIONS], [
+        (f, *[whole(v) for _, v in line]) for f, line in zip(FACTIONS, m["standing"])]))
+    L += ["## Missions accepted or running", ""] + table(["Title", "Reward", "Units", "Client or cargo", "Target", "From"], [
+        (x["title"], x["reward"] or None, x["units"] or None, x["client"], x["target"], x["station"]) for x in m["accepted"] if x["title"]])
     L += ["## Missions held, by kind", "", "Kinds are sorted out from the titles.", ""]
     rows = []
     for name in sorted({k for _, k, _, _, _ in missions}):
@@ -190,11 +215,11 @@ def md(m):
         L += [f"### {what} ({len(names)})", "", ", ".join(sorted(names)), ""]
     L += [f"## Ships in the saved world ({sum(m['ships'].values()):,})", ""] + table(["Maker or faction", "Hull", "Ships"], fleet(m["ships"]))
     L += ["## Rocks, mines and crates in the saved world", ""] + table(["Object", "Count"], m["objects"].most_common())
-    L += fold("Unnamed header counters, by position",
-              ["The counters that follow the credits grow as the ship plays. The file does not name them.", ""]
-              + table(["Position", "Value"], list(enumerate(m["counters"], 1))))
-    L += rebelgalaxy_stations.md(m, reward)
-    L += ["## Not decoded", "", "Cargo hold, faction standing and most per-object numbers in the save are not read yet.", ""]
+    L += ["## Hull and shields of everything in the saved world", ""]
+    L += table(["Object", "Count", "Hull low", "Hull high", "Shield first (most)", "Shield second (most)"], sorted(
+        ((n, c, whole(lo), whole(hi), whole(a), whole(b)) for n, (c, lo, hi, a, b) in m["object_numbers"].items()), key=lambda r: -r[1]))
+    L += rebelgalaxy_stations.md(m)
+    L += ["## Not listed", "", "The whole file is read. Numbers whose meaning is not known (kill-style counters, timers, rotations, internal ids) are left out.", ""]
     return L
 
 
