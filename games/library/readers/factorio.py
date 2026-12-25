@@ -1,10 +1,11 @@
 """Factorio save zips: header (version, scenario, mods), startup mod settings, every mod's saved script data
-(script.dat) and, from the map data (lib/factorio_map.py), play time, research, production, kill and build
-statistics and enemy evolution. Layouts were worked out on real 2.0 saves. Prototype names come out of the save;
+(script.dat) and, from the map data, play time, research, production, kill and build statistics and enemy evolution
+(lib/factorio_map.py) and everything on the map: buildings, ore, enemies, chests, the character, power, pollution
+and the graphs behind them (lib/factorio_entities.py). Layouts were worked out on real 2.0 saves. Prototype names come out of the save;
 the game's English wording is used when db/factorio.json (tools/factorio_names.py, not committed) is there."""
 import glob, json, os, re, struct, zipfile, zlib
 
-from lib import factorio_map
+from lib import factorio_entities, factorio_map
 from lib.common import Cur, SaveError, bullets, duration, table, when, mtime
 
 NAME = "Factorio"
@@ -189,6 +190,7 @@ def read(path):
             "description": json.loads(description) if description else None, "script": script,
             "map": factorio_map.decode(level), "achievements": _achievements(path),
         })
+        head["live"] = factorio_entities.decode(level, head["map"])
     return head
 
 
@@ -275,6 +277,29 @@ def _names(found, *kinds):
     return ", ".join(out) or "none"
 
 
+def _world(m):
+    return m.get("live", {}).get("world") or {}
+
+
+def _chest_totals(m):
+    out = {}
+    for *_, held in _world(m).get("chests", []):
+        for n, v in held.items():
+            out[n] = out.get(n, 0) + v
+    return out
+
+
+def _enemies(m, *kinds):
+    return sum(_of_kind(m, _world(m).get("enemies", {}), kinds).values())
+
+
+def _joules(j):
+    for unit, size in (("TJ", 1e12), ("GJ", 1e9), ("MJ", 1e6)):
+        if j >= size:
+            return f"{j / size:,.1f} {unit}"
+    return f"{j:,.0f} J"
+
+
 def _plural(count, word):
     return f"{count:,} {word}{'' if count == 1 else 's'}"
 
@@ -305,6 +330,12 @@ def _glance(m, f):
             rows += [("Deaths", _plural(_stat(m, "kills")["spent"]["character"], "time"))]
     if f["evolution"]:
         rows += [("Enemy evolution", f"{f['evolution'][0]:.1%}")]
+    world, networks = _world(m), m.get("live", {}).get("power") or []
+    if world:
+        rows += [("Map generated", f"{world['chunks']:,} chunks of 32×32 tiles, {world['chunks'] * 1024 / 1e6:.1f} km²"),
+                 ("Enemies on it now", f"{_enemies(m, 'unit'):,} biters and spitters, {_enemies(m, 'unit-spawner'):,} nests, {_enemies(m, 'turret'):,} worms")]
+    if networks:
+        rows += [("Electricity made", _joules(sum(sum(n["made"].values()) for n in networks)))]
     rows += [("Game version", m["version"]), ("Scenario", f"{m['baseMod']} / {m['scenario']}"),
              ("Map seed", str(mp["seed"]) if mp.get("seed") is not None else None), ("Saved (file time)", m["saved"]),
              ("Mods", len(m["mods"]))]
@@ -355,20 +386,23 @@ def _built_md(m):
     if not builds["gained"]:
         return []
     types = m["map"].get("entityTypes", {})
-    names = [n for n in set(builds["gained"]) | set(builds["spent"]) | set(lost) if types.get(n) not in SCENERY and not NOT_BUILT.fullmatch(n)]
+    standing = _world(m).get("standing", {})
+    names = [n for n in set(builds["gained"]) | set(builds["spent"]) | set(lost) | set(standing) if types.get(n) not in SCENERY and not NOT_BUILT.fullmatch(n)]
     L = ["## What you built", "",
          "Placed and picked up are the game's own counters (by hand or by robot); destroyed counts your things that "
          "something killed. They are running totals, not what stands now: upgrades change one thing into another, "
-         "so more can be picked up than was ever placed.", ""]
+         "so more can be picked up than was ever placed."
+         + (" Standing now is counted on the map itself." if standing else ""), ""]
     used = set()
     for title, kinds in (*GROUPS, ("Other", None)):
         chosen = [n for n in names if (types.get(n) in kinds if kinds else n not in used)]
         used.update(chosen)
-        rows = [(label(n, "entity", "item"), builds["gained"].get(n, 0), builds["spent"].get(n, 0), lost.get(n, 0)) for n in chosen]
+        rows = [(label(n, "entity", "item"), builds["gained"].get(n, 0), builds["spent"].get(n, 0), lost.get(n, 0),
+                 standing.get(n, 0) if standing else None) for n in chosen]
         rows.sort(key=lambda r: (-r[1], r[0]))
         if not rows:
             continue
-        section = table(["Thing", "Placed", "Picked up", "Destroyed"], rows)
+        section = table(["Thing", "Placed", "Picked up", "Destroyed", "Standing now"], rows)
         L += _fold(f"Other ({len(rows)})", section) if not kinds else [f"### {title}", "", *section]
     return L
 
@@ -396,6 +430,154 @@ def _combat_md(m, f):
         rocks = sum(v for n, v in scenery.items() if types.get(n) == "simple-entity")
         L += [f"Cleared from the landscape, mined or destroyed: {trees:,} trees and {rocks:,} rocks.", ""]
     return L
+
+
+def _place(x, y):
+    """Map coordinates in words: x grows to the east, y to the south, the start is 0, 0."""
+    side = [f"{abs(v):,} {a if v > 0 else b}" for v, a, b in ((x, "east", "west"), (y, "south", "north")) if v]
+    return ", ".join(side) or "at the start"
+
+
+def _timeline_md(m):
+    """The game's own graphs, cut into equal stretches of play."""
+    live, ticks = m.get("live", {}), m["map"].get("ticks")
+    graphs = live.get("graphs") or {}
+    if not ticks:
+        return []
+    items, kills = graphs.get("items"), graphs.get("kills")
+    pick = lambda g, names: (g["width"], [g["graph"][n] for n in names if n in g["graph"]]) if g else None
+    enemies = _of_kind(m, kills["graph"], [k for k, _ in ENEMIES]) if kills else ()
+    networks, cloud = live.get("power") or [], live.get("pollution")
+    lines = [("Iron plates", pick(items, ["iron-plate"])), ("Copper plates", pick(items, ["copper-plate"])),
+             ("Steel", pick(items, ["steel-plate"])), ("Green circuits", pick(items, ["electronic-circuit"])),
+             ("Science packs", pick(items, _science(m))),
+             ("Average power (MW)", (networks[0]["width"], [s for n in networks for s in n["graph"].values()]) if networks else None),
+             ("Pollution", pick(cloud, list(cloud["graph"])) if cloud else None), ("Enemies killed", pick(kills, enemies))]
+    lines = [(title, *got) for title, got in lines if got and got[1]]
+    if not lines:
+        return []
+    width = max(w for _, w, _ in lines)
+    step = next((h for h in (0.5, 1, 2, 5, 10, 20, 50, 100) if h * 216000 % width == 0 and ticks / h / 216000 <= 20), 200) * 216000
+    rows = []
+    for k in range(int(ticks // step) + 1):
+        cells = []
+        for title, w, series in lines:
+            total, last = 0, ticks // w  # the running sample is the last one, all series end together
+            for s in series:
+                first = last - len(s) + 1
+                total += sum(v for i, v in enumerate(s, first) if k * step <= i * w < (k + 1) * step)
+            seconds = (min(ticks, (k + 1) * step) - k * step) / 60
+            cells.append(round(total / seconds / 1e6, 1) if "MW" in title and seconds else round(total))
+        rows.append((f"{k * step / 216000:g} to {min(ticks, (k + 1) * step) / 216000:.4g}", *cells))
+    return ["## Through the game", "", "Made in each stretch of play, from the graphs the game itself keeps.", "",
+            *table(["Hours", *(title for title, *_ in lines)], rows)]
+
+
+def _power_md(m):
+    networks = m.get("live", {}).get("power") or []
+    if not networks:
+        return []
+    L = ["## Electricity", "", f"{_plural(len(networks), 'network')} in the save. Totals since the map began.", ""]
+    for i, net in enumerate(networks, 1):
+        made, used = sum(net["made"].values()), sum(net["used"].values())
+        if len(networks) > 1:
+            L += [f"### Network {i}", ""]
+        for title, part, total in (("Made by", net["made"], made), ("Used by", net["used"], used)):
+            L += table([title, "Energy", "Share"], [(label(n, "entity"), _joules(v), f"{v / total:.1%}")
+                                                    for n, v in sorted(part.items(), key=lambda x: -x[1]) if v])
+    return L
+
+
+def _pollution_md(m):
+    live, world = m.get("live", {}), _world(m)
+    cloud, air = live.get("pollution"), world.get("cloud")
+    if not cloud:
+        return []
+    made, absorbed = cloud["made"], cloud["absorbed"]
+    natural = {"tile-proxy": "The ground and water", "tree-proxy": "Trees", "tree-dying-proxy": "Trees, while being harmed by it"}
+    L = ["## Pollution", ""]
+    if air:
+        L += [f"{air['total']:,.0f} units hang over {air['chunks']:,} chunks right now; the worst chunk "
+              f"({_place(*air['worst'][1:])}) holds {air['worst'][0]:,.0f}.", ""]
+    L += table(["Made by", "Units", "Share"], [(label(n, "entity"), round(v), f"{v / sum(made.values()):.1%}")
+                                               for n, v in sorted(made.items(), key=lambda x: -x[1])])
+    L += table(["Absorbed by", "Units"], [(natural.get(n) or label(n, "entity"), round(v)) for n, v in sorted(absorbed.items(), key=lambda x: -x[1])])
+    return L
+
+
+def _map_md(m):
+    world = _world(m)
+    if not world:
+        return []
+    L = ["## On the map", "", f"{world['chunks']:,} chunks have been generated. Places are in tiles from the map's centre.", ""]
+    if world["badChunks"]:
+        L += [f"**{_plural(world['badChunks'], 'chunk')} could not be read to the end**, so counts below may be a little low.", ""]
+    def patches(name, found):
+        near = min(found, key=lambda p: p[2] ** 2 + p[3] ** 2)
+        return (label(name, "entity"), sum(p[0] for p in found), len(found), f"{found[0][0]:,} ({_place(*found[0][2:])})",
+                f"{near[0]:,} ({_place(*near[2:])})")
+    L += ["### Ore left in the ground", ""] + table(["Ore", "Left", "Patches", "Largest patch", "Nearest to the centre"],
+                                                    [patches(n, p) for n, p in sorted(world["ore"].items())])
+    for name, found in world["wells"].items():
+        near = min(found, key=lambda p: p[2] ** 2 + p[3] ** 2)
+        L += [f"{label(name, 'entity')}: {_plural(len(found), 'well')}, the nearest to the centre {_place(*near[2:])}.", ""]
+    if world["enemies"]:
+        L += ["### Enemies alive", ""]
+        L += table(["Group", "Enemy", "Alive"], [(title, label(n, "entity"), v) for kind, title in ENEMIES for n, v in
+                                                 sorted(_of_kind(m, world["enemies"], (kind,)).items(), key=lambda x: -x[1])])
+        homes = world["characters"][:1] or [{"x": 0, "y": 0}]
+        if world["nests"]:
+            far = lambda p, c: ((p[0] - c["x"]) ** 2 + (p[1] - c["y"]) ** 2) ** 0.5
+            near = min(world["nests"], key=lambda p: far(p, homes[0]))
+            L += [f"The nest nearest to {'the character' if world['characters'] else 'the centre'} is {far(near, homes[0]):,.0f} tiles away ({_place(*near)}).", ""]
+    if world["ghosts"]:
+        named = lambda n: "Floor tiles" if n == "tile-ghost" else label(n, "entity", "item")
+        L += ["### Planned, not built yet", ""] + table(["Ghost of", "Count"], [(named(n), v) for n, v in sorted(world["ghosts"].items(), key=lambda x: -x[1])])
+    return L
+
+
+def _belongings_md(m):
+    world = _world(m)
+    L = []
+    items = lambda held: ", ".join(f"{label(n)} × {v:,}" for n, v in sorted(held.items(), key=lambda x: -x[1])) or "empty"
+    if world.get("characters"):
+        L += ["## Character", ""]
+        for c in world["characters"]:
+            main = c.get("main")
+            L += bullets([("Standing at", _place(c["x"], c["y"])), ("Armour", label(c["armor"]) if c.get("armor") else None),
+                          ("In its grid", ", ".join(f"{label(n, 'equipment')} × {v}" for n, v in sorted(c.get("grid", {}).items())) or None),
+                          ("Weapons", items(c["guns"]) if "guns" in c else None), ("Ammunition", items(c["ammo"]) if "ammo" in c else None),
+                          ("Inventory", f"{main['read']} of {main['slots']} slots read" + ("" if main["read"] == main["slots"] else
+                           "; the rest sit behind a blueprint or planner, which is not decoded") if main else None)])
+            if main:
+                L += _fold(f"Carried ({len(main['items'])} kinds of item)", table(["Item", "Count"], [(label(n), v) for n, v in sorted(main["items"].items(), key=lambda x: -x[1])]))
+    if world.get("vehicles"):
+        L += ["## Vehicles", ""] + table(["Vehicle", "Where", "Trunk"], [
+            (label(v["name"], "entity"), _place(v["x"], v["y"]), items(v["trunk"]) if v["trunk"] is not None else "not read") for v in world["vehicles"]])
+    held = _chest_totals(m)
+    if held:
+        order = sorted(held.items(), key=lambda x: (-x[1], x[0]))
+        L += ["## In storage", "", f"{sum(held.values()):,} items of {len(held)} kinds in {_plural(len(world['chests']), 'chest')}."
+              + (f" {_plural(world['chestsUnread'], 'more chest')} could not be read, because of an item with contents of its own." if world["chestsUnread"] else ""), ""]
+        L += table(["Item", "In chests"], [(label(n), v) for n, v in order[:20]])
+        if order[20:]:
+            L += _fold(f"The other {len(order) - 20} kinds", table(["Item", "In chests"], [(label(n), v) for n, v in order[20:]]))
+    return L
+
+
+def _counters_md(m):
+    c = m.get("live", {}).get("counters") or {}
+    if "byRobots" not in c and "handCrafted" not in c:
+        return []
+    L = ["## Achievement counters", "", "The map keeps these itself. Which achievements were earned is stored by Steam, not in the save.", ""]
+    rows = []
+    if "byRobots" in c:
+        done = c["byRobots"] > c["byHand"]
+        rows += [("You are doing it right", f"{c['byRobots']:,} things built by robots, {c['byHand']:,} by hand"
+                  + (": robots are ahead, so the count has stopped" if done else ""))]
+    if "handCrafted" in c:
+        rows += [("Lazy bastard", f"{c['handCrafted']:,} items crafted by hand" if c["handCrafted"] <= 111 else "out of reach on this map: more than the 111 items allowed were crafted by hand")]
+    return L + bullets(rows)
 
 
 def _goal(goal):
@@ -448,16 +630,17 @@ def md(m):
     mp, f = m["map"], figures(m)
     L = [f"# Factorio save: {m['name']}", "", f"_Source: `{m['file']}`_", ""]
     L += _glance(m, f)
-    for part, why in mp.get("errors", {}).items():
+    for part, why in {**mp.get("errors", {}), **m.get("live", {}).get("errors", {})}.items():
         L += [f"**Could not read the {part}** from this save's map data: {why}.", ""]
-    L += _research_md(m, f) + _milestones_md(m) + _production_md(m, f) + _built_md(m) + _combat_md(m, f)
+    L += _research_md(m, f) + _milestones_md(m) + _timeline_md(m) + _production_md(m, f)
+    L += _power_md(m) + _pollution_md(m) + _built_md(m) + _map_md(m) + _combat_md(m, f) + _belongings_md(m) + _counters_md(m)
     if m["achievements"]:
         L += [f"## Achievements earned ({len(m['achievements'])}, from the Steam emulator's file)", ""]
         L += table(["Achievement", "Earned"], [(a, when(t)) for a, t in sorted(m["achievements"], key=lambda x: x[1] or 0)])
     L += _setup_md(m)
-    L += ["## Not decoded", "", "Where things stand on the map, what is in chests and inventories, the character, pollution "
-          "and power network history and the achievement state are not read. Statistics were worked out on maps with "
-          "only Nauvis; figures for other planets and platforms would be missing."
+    L += ["## Not decoded", "", "What is inside machines, belts, tanks and trains, settings of single buildings, blueprints, and items that carry "
+          "contents of their own are not read. Everything was worked out on version 2.0.76 maps with only Nauvis; figures "
+          "for other planets and platforms would be missing."
           + (f" This save holds {mp['statistics']['unread']} further statistic blocks that are not counted."
              if mp.get("statistics", {}).get("unread") else ""), ""]
     return L
@@ -471,7 +654,10 @@ def row(m):
         "Research finished": len(f["researched"]) + f["extra"], "Science packs made": f["packsMade"],
         "Evolution (%)": round(f["evolution"][0] * 100, 1) if f["evolution"] else None,
         "Biters and worms killed": f["unit"] + f["turret"], "Things placed": f["built"], "Iron plates": made.get("iron-plate", 0),
-        "Nests destroyed": f["unit-spawner"], "Own losses": f["lost"], "Mods": len(m["mods"])}
+        "Nests destroyed": f["unit-spawner"], "Own losses": f["lost"],
+        "Chunks generated": _world(m).get("chunks"), "Nests on the map": _enemies(m, "unit-spawner") if _world(m) else None,
+        "Electricity made (GJ)": round(sum(sum(n["made"].values()) for n in m.get("live", {}).get("power") or []) / 1e9, 1) or None,
+        "Items in chests": sum(_chest_totals(m).values()) if _world(m) else None, "Mods": len(m["mods"])}
 
 
 def seen(m):

@@ -210,7 +210,8 @@ def statistics(d, start, end, items, fluids, entities, killable):
     # ponytail: worked out on Nauvis-only maps; a second surface's blocks are counted here but not read
     return {"items": pick(made[-1] if made else None), "fluids": pick(liquid[0] if liquid else None),
             "kills": pick(kills[0] if kills else None), "builds": pick(builds[0] if builds else None),
-            "unread": max(0, len(kills) - 1) + max(0, len(builds) - 1) + max(0, len(liquid) - 1)}
+            "unread": max(0, len(kills) - 1) + max(0, len(builds) - 1) + max(0, len(liquid) - 1),
+            "at": {k: found[0][0] for k, found in (("items", made[-1:]), ("fluids", liquid), ("kills", kills)) if found}}
 
 
 def decode(d):
