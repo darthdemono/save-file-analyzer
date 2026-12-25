@@ -3,7 +3,7 @@ The world itself is Oodle (Kraken) compressed; lib/sn2_world.py unpacks it when 
 import json, os, re, struct
 from collections import Counter
 
-from lib.common import SaveError, blob, bullets, duration, table
+from lib.common import SaveError, blob, bullets, duration, find as find_files, mtime, table
 from lib.gvas import Gvas, flatten
 from lib.sn2_world import depth, name as words, world
 
@@ -12,6 +12,11 @@ SUFFIXES = (".sav",)
 _TAIL = "AppData/Local/Subnautica2/Saved/SaveGames"
 ROOTS = (f"~/Games/Heroic/Prefixes/Subnautica 2/drive_c/users/*/{_TAIL}", f"/mnt/*/Backup/{_TAIL}", f"/mnt/*/{_TAIL}")
 SKIP = re.compile("sonar_|client_install_guid|_id$|_guid$")  # account and machine identifiers stay out of reports
+
+
+def find(roots):
+    """Oldest first, with the save slots after the telemetry logs so "the newest save" is a world."""
+    return sorted(find_files(roots, SUFFIXES), key=lambda p: ("savegame_" in os.path.basename(p), mtime(p)))
 
 
 def events(data):
@@ -66,6 +71,18 @@ BUILT = re.compile("^BP_(Base|Locker|SolarPanel|Hydroelectric|ThermalPlant|Fabri
 FOUND = re.compile("Plant_|BasePlant|RefundBox|Repairable|Lifepod|WelcomeCenter|Signal")  # world scenery, not player building
 
 
+# The game's own event counters; bookkeeping ones (first spawn, UI fades) are left out.
+TRACKED = (("UnlockableUnlocked", "Unlocked recipes, pieces and abilities"), ("UnlockedRecipeSeen", "Recipes looked at"),
+           ("Craft", "Crafted"), ("Built", "Built"), ("Pickup", "Picked up"), ("Collect", "Collected"), ("Consume", "Eaten, drunk and used up"),
+           ("Equip", "Equipped"), ("CompletedScan", "Completed scans by kind"), ("ScanDataExtraUnlock", "Extra scan unlocks"),
+           ("DatabankEntrySeen", "Databank entries read"), ("DatacardCollected", "Data cards collected"),
+           ("DialoguePlayed", "Conversations heard"), ("Biomods.Installed", "Bio mods installed"),
+           ("Biomods.Uninstalled", "Bio mods removed"), ("AI.Attack.Bite", "Bitten by"), ("Creatures.Attack", "Attacked by"),
+           ("Creatures.Attack.Infected", "Attacked by, while infected"), ("Station.Interact", "Stations used"),
+           ("UI.Opened", "Screens opened"), ("Blight.DestroyedDamagePoint", "Blight damage points destroyed"),
+           ("Blight.NodeStateTransition.Remediated", "Blight nodes remediated"), ("IncreaseInventory", "Inventory upgrades"))
+
+
 def carried(w):
     """(your items, everything stored elsewhere) as {name: count}."""
     mine, stored = Counter(), Counter()
@@ -87,7 +104,8 @@ def world_report(w):
                   ("Scans completed", f"{len(w['scans'])} objects, {len(set(w['scans']))} kinds"),
                   ("Items on you", sum(mine.values())), ("Items in storage", sum(stored.values())),
                   ("Base and built objects", sum(base.values())), ("Vehicles", len(w["vehicles"])),
-                  ("Map markers", sum(w["pings"].values()))])
+                  ("Map markers", sum(w["pings"].values())), ("Play time", duration(w["playSeconds"]) if w["playSeconds"] else None),
+                  ("Respawns", w["tracked"].get("Analytics", {}).get("Respawns")), ("Deaths", w["tracked"].get("Die", {}).get("Player"))])
     L += ["## What you carry", ""] + table(["Item", "Count"], mine.most_common())
     L += ["## In storage", ""] + table(["Item", "Count"], stored.most_common())
     scans = Counter(w["scans"])
@@ -103,6 +121,10 @@ def world_report(w):
     L += ["### Creatures saved in the world", ""] + table(["Creature", "Count"], w["creatures"].most_common())
     for who, title in (("Player", "Story goals the diver has reached"), ("World", "Story goals the world has reached")):
         L += [f"## {title} ({len(done[who])})", "", ", ".join(done[who]) or "none", ""]
+    for kind, label in TRACKED:
+        counts = w["tracked"].get(kind)
+        if counts:
+            L += [f"## {label} ({len(counts)})", ""] + table(["What", "Times"], sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
     return L
 
 

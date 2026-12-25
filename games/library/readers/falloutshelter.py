@@ -197,6 +197,59 @@ def quest_report(m, db):
     return L
 
 
+def us_date(text):
+    """'4/10/2026 2:34:54 PM' as DD-MM-YYYY HH:MM."""
+    try:
+        return datetime.strptime(text, "%m/%d/%Y %I:%M:%S %p").strftime("%d-%m-%Y %H:%M")
+    except (TypeError, ValueError):
+        return text
+
+
+def colour(argb):
+    return f"#{argb & 0xFFFFFF:06X}" if isinstance(argb, int) else None
+
+
+def performance(figures):
+    return [(words(k).removeprefix("number ").removeprefix("Of ").capitalize(), v) for k, v in (figures or {}).items()]
+
+
+def activity(m, db):
+    """Ratings, the quests on offer and their dates, and what the last and current quest teams did."""
+    data, L = m.get("completedQuestDataManager", {}), []
+    ratings = m.get("ratingMgr", {}).get("ratings", [])
+    if ratings:
+        L += ["## Daily vault ratings", ""] + table(["Vault day", "Rating", "Collected"], [
+            (int(r.get("time", 0) // 86400), r.get("rating"), bool(r.get("collected"))) for r in ratings])
+    offered = [(kind, label(db, "quests", q.get("questName")), us_date(q.get("startDate")), us_date(q.get("endDate")), now)
+               for kind, key, tail in (("Daily", "dailyQuestPicker", "Dailies"), ("Weekly", "weeklyQuestPicker", "Weeklies"))
+               for now, group in (("open", "current"), ("past", "history"))
+               for q in data.get(key, {}).get(group + tail, [])]
+    if offered:
+        L += ["## Daily and weekly quests offered", ""] + table(["Kind", "Quest", "From", "Until", "State"], offered)
+    times = data.get("eventQuestCompletedTimes", {})
+    if times:
+        L += ["## When quests were finished", ""] + table(["Quest", "Finished"], [
+            (label(db, "quests", q), date(t)) for q, t in sorted(times.items(), key=lambda kv: kv[1])])
+    last = m.get("questDataManager", {})
+    team = last.get("questTeam", {})
+    if team.get("CurrentQuestID"):
+        L += ["## Last quest played", ""] + bullets([
+            ("Quest", label(db, "quests", team["CurrentQuestID"])), ("Difficulty", last.get("questDifficulty")),
+            ("Succeeded", last.get("questSucceeded")), ("Time spent", duration(team.get("questSpentTime", 0))),
+            ("Stimpaks", f"{team.get('initialStimpakCount')} taken, {team.get('currentStimpakCount')} at the end"),
+            ("RadAway", f"{team.get('initialRadawayCount')} taken, {team.get('currentRadawayCount')} at the end"),
+            ("Retries", last.get("retryCount"))])
+        L += table(["Figure", "Value"], performance(team.get("questCurrentPerfomance")))
+    by_id = {d["serializeId"]: person(d) for d in m["dwellers"]["dwellers"]}
+    for i, t in enumerate(m["vault"].get("wasteland", {}).get("teams", []), 1):
+        L += [f"## Team {i} in the wasteland", ""] + bullets([
+            ("Members", ", ".join(by_id.get(x, f"dweller {x}") for x in t.get("dwellers", []))),
+            ("Quest", t.get("questName") and label(db, "quests", t["questName"])),
+            ("Time exploring", duration(t.get("elapsedTimeAliveExploring", 0))),
+            ("Stimpaks carried", t.get("teamEquipment", {}).get("storage", {}).get("resources", {}).get("StimPack"))])
+    return L
+
+
 def objective(db, o):
     text = db.get("objectives", {}).get(o.get("objectiveID"))
     text = re.sub(r"\{\d\}", "...", text) if text else words(o.get("objectiveID"))
@@ -230,12 +283,16 @@ def md(m):
     head = ["Name", "Level", "Rarity", "Sex", *SPECIAL, "HP", "Rad", "Happy", "Weapon", "Outfit", "Pet", "Where", "Notes"]
     L += [f"## Dwellers ({len(people)})", "", "S P E C I A L are the dweller's own points; outfit bonuses are listed under Outfits.", ""]
     L += table(head, dweller_rows(m, db))
+    L += ["## Looks", ""] + table(["Name", "Hair", "Face piece", "Skin colour", "Hair colour", "Outfit colour"], [
+        (person(d), d.get("hair"), words(d.get("faceMask") or ""), colour(d.get("skinColor")), colour(d.get("hairColor")),
+         colour(d.get("outfitColor"))) for d in sorted(people, key=person)])
     robots = m["dwellers"].get("actors", [])
     if robots:
-        L += ["## Mr. Handy and other helpers", ""] + table(["Name", "Kind", "Health"], [
+        at = {r.get("deserializeID"): f"{room_name(db, r['type'])} ({r['row']},{r['col']})" for r in v["rooms"]}
+        L += ["## Mr. Handy and other helpers", ""] + table(["Name", "Kind", "Health", "Room"], [
             (a.get("name"), label(db, "pets", a["actorDataId"]) if a.get("actorDataId") else
              words(a.get("MrHandyVariantID") or ("Mr. Handy" if a.get("characterType") == 2 else "")),
-             f"{a.get('health', 0):.0f}") for a in robots])
+             f"{a.get('health', 0):.0f}", at.get(a.get("savedRoom"))) for a in robots])
     waiting = m.get("dwellerSpawner", {}).get("dwellersWaiting", [])
     teams = v.get("wasteland", {}).get("teams", [])
     L += bullets([("Waiting at the vault door", len(waiting)), ("Teams out in the wasteland", len(teams))])
@@ -280,7 +337,7 @@ def md(m):
     themes = m.get("survivalW", {}).get("collectedThemes", {}).get("themeList", [])
     L += ["### Room themes", ""] + table(["Theme", "Parts", "Crafted"], [
         (words(t["id"]), (t.get("extraData") or {}).get("partsCollectedCount"), bool((t.get("extraData") or {}).get("IsCrafted"))) for t in themes])
-    L += quest_report(m, db)
+    L += quest_report(m, db) + activity(m, db)
 
     slots = [s.get("objective", {}) for s in m.get("objectiveMgr", {}).get("slotArray", [])]
     ach = v.get("Achievements", {})
@@ -292,8 +349,8 @@ def md(m):
 
     L += ["## Statistics", ""] + table(["Figure", "Value"], [
         (words(k)[:1].upper() + words(k)[1:], date(value) if k == "measuringSince" else value) for k, value in stat.items() if isinstance(value, (int, float))])
-    L += ["## Not read", "", "Season pass (spd.dat, a separate file), timers and tasks, incident state, tutorial flags, "
-          "room decorations, colours and face pieces, and which room each helper is on.", ""]
+    L += ["## Not read", "", "Season pass (spd.dat, a separate file), room timers and tasks (ids only), incident state, tutorial flags "
+          "and room decorations.", ""]
     return L
 
 

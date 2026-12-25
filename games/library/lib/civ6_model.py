@@ -145,7 +145,9 @@ def read(path):
     order = {b: i for i, b in enumerate(rows_of["BUILDING"])}  # the game's own list order, roughly by era
     m["cities"] = [{**{k: c[k] for k in ("name", "owner", "founder", "population", "x", "y")},
                     "buildings": names(sorted((b for b in c["buildings"] if b not in cs.DB["wonders"]), key=order.get)),
-                    "wonders": names(sorted(c["wonders"], key=order.get))} for c in cities]
+                    "wonders": names(sorted(c["wonders"], key=order.get)),
+                    "unfinished": names(sorted(c["unfinished"], key=order.get))} for c in cities]
+    m["myUnits"] = [(cs.name(u["type"]), u["x"], u["y"], u["damage"], u["formation"]) for u in units if u["owner"] == me]
     m["history"] = {str(p): series[p] for p, c in civs.items() if c["major"] and p in series}
     m["moments"] = [{"turn": x["turn"], "type": x["type"], "title": known(x["type"]).removeprefix("Moment "), "player": x["player"],
                      "city": cs.name(x["city"]) if x["city"] else "",

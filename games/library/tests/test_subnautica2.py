@@ -14,6 +14,13 @@ class Subnautica2(unittest.TestCase):
         self.assertEqual(W.depth([0, 0, -12019.8]), 120)
         self.assertIsNone(W.depth(None))
 
+    def test_event_counters_keep_the_larger_copy(self):
+        tracked = {}
+        W.track(tracked, "EventTracker.Craft|None|UWECraftingRecipe:DA_WaterRecipe", 72)
+        W.track(tracked, "EventTracker.Craft|None|UWECraftingRecipe:DA_WaterRecipe", 3)
+        W.track(tracked, "EventTracker.Die|Player|", 12)
+        self.assertEqual(tracked, {"Craft": {"Water Recipe": 72}, "Die": {"Player": 12}})
+
     def test_carried_and_stored(self):
         items = [{"InventoryId": 1, "ItemType": "DA_Salt_ItemType", "Count": 2}, {"InventoryId": 9, "ItemType": "DA_Salt_ItemType", "Count": 5}]
         self.assertEqual(S.carried({"items": items, "own": {1}}), ({"Salt": 2}, {"Salt": 5}))

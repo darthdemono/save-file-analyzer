@@ -97,14 +97,18 @@ def empire(m):
     me, majors, mine, built, name = _context(m)
     totals = m["totals"]
     L = [f"## Your cities ({len(mine)})", ""]
-    L += table(["City", "Citizens", "Origin", "Wonders", "Buildings"],
-               [(c["name"], c["population"], "founded by you" if c["founder"] == m["me"] else f"taken; founded by {name(c['founder'])}",
-                 ", ".join(c["wonders"]) or "-", ", ".join(c["buildings"]) or "-") for c in mine])
+    L += table(["City", "Position", "Citizens", "Origin", "Wonders", "Buildings", "Started, not finished"],
+               [(c["name"], f"{c['x']}, {c['y']}", c["population"], "founded by you" if c["founder"] == m["me"] else f"taken; founded by {name(c['founder'])}",
+                 ", ".join(c["wonders"]) or "-", ", ".join(c["buildings"]) or "-", ", ".join(c["unfinished"]) or "-") for c in mine])
     others = sorted((c for c in m["cities"] if c["owner"] != m["me"]), key=lambda c: (c["owner"], -c["population"]))
     L += [f"## Cities of others ({len(others)})", "", "<details><summary>Every other city</summary>", ""]
-    L += table(["Owner", "City", "Citizens", "Founded by", "Wonders"],
-               [(name(c["owner"]), c["name"], c["population"], name(c["founder"]), ", ".join(c["wonders"]) or "-") for c in others])
+    L += table(["Owner", "City", "Position", "Citizens", "Founded by", "Wonders", "Buildings", "Started, not finished"],
+               [(name(c["owner"]), c["name"], f"{c['x']}, {c['y']}", c["population"], name(c["founder"]), ", ".join(c["wonders"]) or "-",
+                 ", ".join(c["buildings"]) or "-", ", ".join(c["unfinished"]) or "-") for c in others])
     L += ["</details>", ""]
+    L += [f"## Your units ({len(m['myUnits'])})", ""]
+    L += table(["Unit", "Position", "Damage", "Formation (0 single, 1 corps or fleet, 2 army or armada)"],
+               [(u, f"{x}, {y}", d, f) for u, x, y, d, f in sorted(m["myUnits"])])
     if m["hasResearch"]:
         L += ["## Research", ""]
         for title, done, progress, boosted, total, verb, boost in (
@@ -215,7 +219,7 @@ def footer(m):
           "- The map picture only roughly shows the half-tile offset between rows."]
     if not m["momentNamesTrusted"]:
         L.append("- Some historic moments point at table rows that did not check out, so their subjects are left out.")
-    return L + ["- Not decoded: what each city is producing now, per-city yields, religion followers, great person points, loyalty "
+    return L + ["- Not decoded: which unit, district or project each city is producing, per-city yields, religion followers, great person points, loyalty "
                 "and unit experience.", ""]
 
 

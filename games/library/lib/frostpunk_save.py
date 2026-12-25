@@ -1,7 +1,7 @@
 """Pulls the facts out of the decoded game systems of one Frostpunk save."""
 import collections, datetime
 
-from lib.frostpunk_names import UNIT, day, dicts, internal, name, num, pairs, text, when
+from lib.frostpunk_names import NEVER, UNIT, day, dicts, internal, name, num, pairs, text, when
 
 
 def resources(s):
@@ -96,6 +96,25 @@ def progress(s):
     )
 
 
+def upkeep(s):
+    """The game's own running-out estimates, the hope-side meters and the generator."""
+    estimates = []
+    for k, v in pairs(s("EconomicEstimates").get("ResourceEstimates")):
+        left = v.get("TimeToRunOutOfResource")
+        lasts = num(left / UNIT / 300) if isinstance(left, int) and 0 < left < NEVER // 2 else ""
+        estimates.append((name(k), num(v.get("DailyIncome")), num(v.get("DailyUpkeep")), lasts))
+    meters = [(name(k), num(v.get("Value")), "yes" if v.get("Enabled") else "no") for k, v in pairs(s("Alignment").get("Alignments"))
+              if isinstance(v, dict) and not name(k).startswith("[TO BE REMOVED]")]
+    generator = s("Generator")
+    stability = (s("CitizenStability").get("Stability") or {}) if s("CitizenStability").get("StabilityEnabled") else {}
+    heat = [("Generator steam level", name(generator.get("SteamLevel"))), ("Target steam level", name(generator.get("TargetSteamLevel"))),
+            ("Highest steam level unlocked", name(generator.get("HighestUnlockedSteamLevel"))),
+            ("Global heat zone modifier", s("Heat").get("GlobalHeatZoneModifier")),
+            ("People in frostland shelters", s("FrostlandShelter").get("ShelteredPeopleCount")),
+            ("Stability, base value", num(stability.get("Base")))]
+    return dict(estimates=estimates, meters=meters, heat=heat)
+
+
 def extract(meta, systems):
     s = lambda system: systems.get(system) if isinstance(systems.get(system), dict) else {}
     now = s("Time").get("CurrentTime", meta.get("GameTime", 0))
@@ -114,4 +133,4 @@ def extract(meta, systems):
         temperature=s("Temperature").get("CurrentTemperature"),
         systems=len(systems),
     )
-    return {**head, **people(s), **resources(s), **story(s), **progress(s)}
+    return {**head, **people(s), **resources(s), **story(s), **progress(s), **upkeep(s)}

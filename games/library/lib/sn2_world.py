@@ -90,6 +90,15 @@ def depth(position):
     return round(-position[2] / 100) if position else None
 
 
+def track(into, key, value):
+    """One event counter, 'EventTracker.Craft|context|Class:DA_Asset'. The player and the world keep their own copy; the larger one wins."""
+    kind, _, rest = str(key).partition("|")
+    context, _, asset = rest.partition("|")
+    subject = name(asset.split(":")[-1]) if asset else context.split(".")[-1]
+    group = into.setdefault(kind.removeprefix("EventTracker."), {})
+    group[subject] = max(value, group.get(subject, 0))
+
+
 def written(top):
     """Sort key: when this world was written, from its own header."""
     stamp = str((top.get("MetaData") or {}).get("LastModified") or "01-01-1970 00:00")
@@ -110,8 +119,12 @@ def world(data):
     top = max(worlds, key=written)
     w = {"actors": Counter(leaf(r.get("ClassPath", "")) for r in top.get("Records", [])), "goals": {"Player": [], "World": []},
          "abilities": [], "vitals": {}, "equipment": [], "own": set(), "items": [], "containers": [], "scans": [], "pings": Counter(),
-         "creatures": Counter(), "vehicles": [], "base": Counter(), "opened": Counter(), "crafting": [], "position": None}
+         "creatures": Counter(), "vehicles": [], "base": Counter(), "opened": Counter(), "crafting": [], "position": None,
+         "tracked": {}, "playSeconds": None}
     for owner, kind, p in components(top):
+        for key, value in zip(p.get("KeysMirroredForSave", []), p.get("ValuesMirroredForSave", [])):
+            track(w["tracked"], key, value)
+        w["playSeconds"] = p.get("GameDurationSeconds", w["playSeconds"])
         if "StoryGoals" in p:
             w["goals"]["Player" if "Player" in owner or "Player" in kind else "World"] += goals(p)
         if owner == "BP_Character_01":

@@ -1,6 +1,6 @@
 """Terraria characters (.plr, .tplr) and worlds (.wld, .twld), release 230 and later.
 Names come from db/terraria.json, built from the official wiki (CC BY-NC-SA 4.0) by tools/terraria_names.py."""
-import datetime, json, os, zipfile
+import datetime, json, os, re, zipfile
 from collections import Counter
 from pathlib import Path
 
@@ -25,6 +25,16 @@ def db():
 
 def item(i):
     return db()["items"].get(str(i), f"item {i}")
+
+
+def block(kind, i):
+    """A tile or wall by its internal name; tModLoader ids past the vanilla list stay numbers."""
+    name = db().get(kind, {}).get(str(i))
+    return re.sub(r"(?<=[a-z])(?=[A-Z0-9])|(?<=[A-Z])(?=[A-Z][a-z])", " ", name) if name else f"{kind.removesuffix('es' if kind == 'prefixes' else 's')} {i}"
+
+
+def prefix(i):
+    return db().get("prefixes", {}).get(str(i), i) if i else ""
 
 
 def npc(key):
@@ -392,7 +402,7 @@ def _tiles(c, w, framed):
                 wired += count
             y += count
     c.p = p
-    w["blockCounts"], w["wallTiles"] = dict(blocks), sum(walls.values())
+    w["blockCounts"], w["wallCounts"], w["wallTiles"] = dict(blocks), dict(walls), sum(walls.values())
     w["liquids"], w["wiredTiles"] = dict(liquids), wired
 
 
@@ -512,8 +522,8 @@ def md(m):
                       ("Permanent upgrades", ", ".join(m["upgrades"]) or "none")])
         for where in dict.fromkeys(i["where"] for i in m["items"]):
             rows = [i for i in m["items"] if i["where"] == where]
-            L += [f"## {where} ({len(rows)})", ""] + table(["Slot", "Item", "Count", "Prefix id"], [(i["slot"], i["name"], i["count"], i["prefix"] or "") for i in rows])
-        L += ["## Active buffs", ""] + table(["Buff id", "Seconds left"], m["buffs"])
+            L += [f"## {where} ({len(rows)})", ""] + table(["Slot", "Item", "Count", "Prefix"], [(i["slot"], i["name"], i["count"], prefix(i["prefix"])) for i in rows])
+        L += ["## Active buffs", ""] + table(["Buff", "Seconds left"], [(block("buffs", b), s) for b, s in m["buffs"]])
         L += ["## Spawn points", ""] + table(["World", "World id", "X", "Y"], [(s["world"], str(s["worldId"]), s["x"], s["y"]) for s in m["spawns"]])
         if m["research"]:
             L += [f"## Journey research ({len(m['research'])})", ""] + table(["Item", "Sacrificed"], sorted(m["research"]))
@@ -547,8 +557,10 @@ def md(m):
             L += table(["Displayed item", "Count"], sorted(m["displayed"].items()))
         L += ["## Terrain", ""] + bullets([("Wall tiles", m["wallTiles"]), ("Wired tiles", m["wiredTiles"]),
                                              *[(f"{k.title()} tiles", v) for k, v in sorted(m["liquids"].items())]])
-        L += ["Block counts are by tile id (the game's internal number).", ""]
-        L += table(["Tile id", "Blocks"], sorted(m["blockCounts"].items(), key=lambda kv: -kv[1])[:60])
+        L += ["Names are the game's internal tile and wall names. Counts are tiles covered, so a multi-tile object counts each of its cells.", ""]
+        for kind, counts, label in (("tiles", m["blockCounts"], "Blocks"), ("walls", m["wallCounts"], "Walls")):
+            L += [f"### {label} by kind ({len(counts)})", ""]
+            L += table(["Name", "Id", "Tiles"], [(block(kind, i), i, n) for i, n in sorted(counts.items(), key=lambda kv: -kv[1])])
         L += ["## Not decoded", "", "Bytes left in each section: " + (", ".join(f"{k} {v}" for k, v in m["unreadBySection"].items()) or "none") + ".", ""]
     if m["modded"]:
         mm = m["modded"]

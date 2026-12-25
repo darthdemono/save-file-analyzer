@@ -258,6 +258,9 @@ def cities(s, width, height, grid):
         for _, table in built[1:]:
             stands.update({b: plot for b, plot in table.items() if b[0] != "?" and plot != 0xFFFF and plot < width * height
                            and grid[plot][4] == city["owner"]})
+        # Checked over consecutive autosaves: whatever leaves this set is standing in the next save.
+        city["unfinished"] = sorted(b for b, plot in built[0][1].items() if b[0] != "?" and b not in stands and plot != 0xFFFF
+                                    and plot < width * height and grid[plot][4] == city["owner"]) if built else []
         city["buildings"] = sorted(stands)
         city["wonders"] = sorted(b for b in stands if b in _WONDERS)
     return out

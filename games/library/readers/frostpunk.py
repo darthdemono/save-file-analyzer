@@ -54,6 +54,8 @@ def economy_md(m):
     for label, title in (("earned", "Earned per day"), ("spent", "Spent per day")):
         rows = [[d] + [values.get(r, 0) for r in names] for d, values in m["daily"].get(label, [])]
         L += [f"## {title}", ""] + table(["Day"] + names, rows)
+    L += ["## Running estimates", "", "The game's own estimate; an empty last column means the stock is not running out.", ""]
+    L += table(["Resource", "Daily income", "Daily upkeep", "Days until empty"], m["estimates"])
     L += ["## Stockpile history", "", f"The game keeps {max(map(len, m['history'].values()), default=0)} samples per resource in a ring; "
           f"the write position is {m['historyAt']}. Samples are listed oldest first.", ""]
     at = m["historyAt"] or 0
@@ -92,6 +94,7 @@ def md(m):
                   ("Game version", m["version"]), ("Temperature", f"{m['temperature']} °C"), ("Weather", m["weatherNow"]),
                   ("Ironman", "yes" if m["ironman"] else "no")])
     L += ["## Difficulty", ""] + table(["Setting", "Level"], m["difficulty"])
+    L += ["## Heat and society meters", ""] + bullets(m["heat"]) + table(["Meter", "Value", "Enabled"], m["meters"])
     L += people_md(m) + economy_md(m) + city_md(m)
     return L + ["## Not decoded", "", f"All {m['systems']} game systems are read. The building list, individual citizens, map "
                 "positions, the snow layer and the city timelapse are not turned into tables.", ""]

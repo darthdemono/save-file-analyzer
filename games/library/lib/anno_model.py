@@ -178,7 +178,11 @@ def objects(world):
         if "Ship" in d:
             cargo = [(num(one(s, "m_productType")), num(one(s, "m_amount")))
                      for s in rows(one(d.get("Transport", []), "m_slotList", []))]
+            at = ints(d.get("m_Position"))  # x, height, y in 20.12 fixed point
+            health = one(d.get("Hitpoints", []), "m_HitpointsR")
             ships.append(dict(owner=owner, guid=guid, name=wide(d.get("m_HandleName")),
+                              hp=None if health is None else num(health) / FINE,
+                              at=f"{at[0] / FINE:.0f}, {at[2] / FINE:.0f}" if len(at) >= 3 else "",
                               route=num(one(d["Ship"], "m_tradeRouteID"), -1),
                               active=one(d["Ship"], "m_isTradeRouteActive") == "1",
                               cargo=[c for c in cargo if c[0] and c[1]]))

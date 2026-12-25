@@ -66,6 +66,46 @@ def glance(m):
         ("Mob kills", total("mob_kills")), ("Highest XP level", max((p["xpLevel"] for p in m["players"]), default=None))])
 
 
+def _modded(key):
+    """words(), keeping the mod's name for ids that are not the game's own."""
+    mod = key.split(":")[0] if ":" in key else "minecraft"
+    return words(key) if mod == "minecraft" else f"{words(key)} ({mod})"
+
+
+def _dimension(name, d):
+    title = words(name.replace("\\", "/").split("/")[-1]) if name != "overworld" else "Overworld"
+    title = {"DIM-1": "Nether", "DIM1": "End"}.get(title.upper(), title)
+    L = [f"## Terrain: {title}", ""]
+    L += bullets([("Folder", name), ("Fully generated chunks", d["full"]), ("Partly generated chunks", d["partial"]),
+                  ("Time players spent in these chunks, added up", duration(d["inhabited"] / 20)),
+                  ("Blocks other than air", sum(d["blocks"].values())), ("Containers and block entities", sum(d["blockEntities"].values())),
+                  ("Creatures and other entities", sum(d["entities"].values()))])
+
+    def counts(heading, head, counter):
+        if not counter:
+            return []
+        rows = sorted(counter.items(), key=lambda kv: (-kv[1], str(kv[0])))
+        return [f"### {heading} ({len(rows)} kinds)", ""] + table([head, "Count"], [(_modded(k), n) for k, n in rows])
+
+    L += counts("Items stored in containers", "Item", d["stored"])
+    L += counts("Block entities", "Kind", d["blockEntities"])
+    L += counts("Loot containers never opened", "Loot table", d["unopened"])
+    L += counts("Spawners", "Creature", d["spawners"])
+    L += counts("Creatures and other entities", "Kind", d["entities"])
+    if d["villagers"]:
+        L += ["### Villagers", ""] + table(["Profession", "Level", "Count"], [(words(p), lv, n) for (p, lv), n in sorted(d["villagers"].items())])
+    if d["named"]:
+        L += ["### Named entities", ""] + table(["Name", "Kind", "X", "Y", "Z"], wcol(d["named"], 1))
+    if d["signs"]:
+        L += ["### Signs", ""] + table(["Text", "X", "Y", "Z"], d["signs"])
+    L += counts("Structures", "Structure", d["structures"])
+    if d["structureAt"]:
+        L += ["### Structure starts", ""] + table(["Structure", "X", "Z"], wcol(sorted(d["structureAt"]), 0))
+    L += counts("Biomes (4x4x4 cells)", "Biome", d["biomes"])
+    L += counts("Blocks in the generated world", "Block", d["blocks"])
+    return L
+
+
 def md(m):
     L = [f"# Minecraft world: {m['name']}" + (f" ({m['instance']})" if m["instance"] else ""), "", f"_Source: `{m['folder']}`_", ""]
     L += glance(m) + ["## World", ""]
@@ -79,6 +119,8 @@ def md(m):
         L += ["## Ender Dragon", ""] + bullets([(k, len(v) if isinstance(v, list) else v) for k, v in m["dragon"].items()])
     for p in m["players"]:
         L += _player(p)
+    for name, d in sorted(m["dimensions"].items(), key=lambda kv: (kv[0] != "overworld", kv[0])):
+        L += _dimension(name, d)
     if m["gamerules"]:
         L += ["## Game rules", ""] + table(["Rule", "Value"], wcol(sorted(m["gamerules"].items()), 0))
     if m["mods"]:
@@ -87,5 +129,6 @@ def md(m):
         L += ["## Scoreboard", ""] + table(["Name", "Objective", "Score"], m["scores"])
     if m["modData"]:
         L += ["## World data files", ""] + table(["File", "Bytes"], m["modData"])
-    return L + ["## Not decoded", "", "Chunk contents (blocks, containers, entities) and mod-specific world data files are not read; "
-                "region files are only counted.", ""]
+    skipped = ", ".join(f"{n} {why}" for why, n in m["skippedChunks"].items())
+    return L + ["## Not decoded", "", "Mod-specific world data files and the point-of-interest files are not read, and block positions are "
+                "only counted." + (f" Chunks skipped: {skipped}." if skipped else ""), ""]

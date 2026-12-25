@@ -96,6 +96,17 @@ def buildings_md(m, t):
         for e in (t.o.get(s, {}).get("base", {}).get("entity", s) for s in sites)])
 
 
+def production_md(m, t):
+    """What each gathering building recorded for this year and the one before."""
+    rows = []
+    for entity, data in t.each("TrackerComponent"):
+        for label, key in (("This year", "this_year"), ("Last year", "last_year")):
+            rows += [(f"{t.building(entity)} #{entity}", label, pretty(x["material"]), x["amount"]) for x in data.get(key) or []]
+    L = ["## Production by building", ""] + table(["Building", "When", "Material", "Amount"], sorted(rows))
+    rows = [(f"{t.building(e)} #{e}", bool(d.get("plant")), bool(d.get("cut"))) for e, d in t.each("ForesterComponent")]
+    return L + ["## Forester settings", ""] + table(["Lodge", "Plants trees", "Cuts trees"], rows)
+
+
 def farming_md(m, t):
     L = ["## Fields, orchards, pastures and cemeteries", ""]
     rows = [(f"{t.building(e)} #{e}", pretty(d.get("crop")), len(d.get("cells", []))) for e, d in t.each("CropFieldComponent")]
@@ -163,7 +174,7 @@ def log_md(m, t):
 def md(m):
     t = Town(m["g"])
     L = []
-    for part in (overview, people_md, buildings_md, farming_md, stores_md, history_md, log_md):
+    for part in (overview, people_md, buildings_md, production_md, farming_md, stores_md, history_md, log_md):
         L += part(m, t)
     return L + ["## Not decoded", "", "Terrain, the sound scene and animation instances are not listed.", ""]
 

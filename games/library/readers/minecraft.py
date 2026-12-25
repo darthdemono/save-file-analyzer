@@ -1,4 +1,4 @@
-"""Minecraft Java worlds: level.dat, every player, statistics, advancements and region chunk counts.
+"""Minecraft Java worlds: level.dat, every player, statistics, advancements and the contents of the region files.
 Handles the classic layout (playerdata/, stats/) and the 2025+ one (players/..., data/minecraft/*.dat).
 A world is identified by its level.dat path."""
 import datetime, glob, hashlib, os
@@ -6,6 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 from lib.common import SaveError, duration, mtime
+from lib.minecraft_chunks import scan
 from lib.minecraft_md import md
 from lib.minecraft_player import MODES, advancements, load_json, load_nbt, player, short, stats
 
@@ -120,6 +121,7 @@ def read(path):
     w["scores"] = [(s.get("Name"), s.get("Objective"), s.get("Score")) for s in extra.get("scoreboard", {}).get("PlayerScores", [])]
     w["modData"] = sorted((f.name, f.stat().st_size) for f in (world / "data").glob("*") if f.is_file())
     w["chunks"], w["bytes"] = _region_chunks(world)
+    w["dimensions"], w["skippedChunks"] = scan(world)
     return w
 
 

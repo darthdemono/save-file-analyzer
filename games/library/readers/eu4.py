@@ -22,7 +22,7 @@ _TAIL = "Paradox Interactive/Europa Universalis IV*/save games"
 ROOTS = (f"~/.local/share/{_TAIL}", f"~/Documents/{_TAIL}", f"/mnt/*/Documents/{_TAIL}", f"/mnt/*/Backup/Documents/{_TAIL}")
 CACHE = Path(os.path.expanduser("~/.cache/save-file-analyzer/eu4"))
 TOKENS = Path(__file__).resolve().parent.parent / "db" / "eu4_tokens.json"
-VERSION = 4
+VERSION = 5
 _names = None
 TAG = re.compile(r"^(---|[A-Z][A-Z0-9]{2})$")
 
@@ -157,6 +157,32 @@ def _units(doc, block, unit):
     return out
 
 
+def _regiments(doc, block, provinces):
+    """Every regiment and ship: (army or navy, where it is, name, type, home province, morale)."""
+    names = {}
+    for k, v in doc.items(provinces) if isinstance(provinces, P.Block) else []:
+        names[str(k).lstrip("-")] = v
+
+    def place(value):
+        number = str(int(num(value))) if value not in (None, "") else ""
+        found = dct(doc, names[number]).get("name") if number in names else None
+        return str(plain(doc, found)) if found is not None else number
+
+    out = []
+    for k, v in doc.items(block):
+        if str(k) not in ("army", "navy") or not isinstance(v, P.Block):
+            continue
+        items = doc.items(v)
+        first = {str(key): x for key, x in reversed(items)}
+        for key, x in items:
+            if str(key) in ("regiment", "ship"):
+                d = dct(doc, x)
+                out.append((str(plain(doc, first.get("name", ""))), place(first.get("location")), str(plain(doc, d.get("name", ""))),
+                            str(plain(doc, d.get("type", "?"))), place(d.get("home")),
+                            num(d["morale"]) if "morale" in d else None))
+    return out
+
+
 def _development(doc, d):
     return num(plain(doc, d.get("development", d.get("realm_development", d.get("raw_development")))))
 
@@ -206,6 +232,7 @@ def _extract(path):
     m["powers"] = values(game, d.get("powers"))
     m["history"] = _history(game, d.get("history"))
     m["armies"], m["navies"] = _units(game, block, "regiment"), _units(game, block, "ship")
+    m["regiments"] = _regiments(game, block, top.get("provinces"))
     m["missions"] = values(game, d.get("completed_missions"))
     m["timeline"] = eu4_timeline.extract(game, root, top, block, player, str(date))
     m["wars"] = m["timeline"]["wars"]
@@ -289,6 +316,9 @@ def md(m):
         L += table([title.capitalize(), "Provinces", "Development"], [(k, n, round(d, 1)) for k, (n, d) in sorted(groups.items(), key=lambda kv: -kv[1][1])])
     L += [f"## Armies ({len(m['armies'])})", ""] + table(["Army", "Regiments", "Types"], wcol(m["armies"], 2, namer=units))
     L += [f"## Navies ({len(m['navies'])})", ""] + table(["Navy", "Ships", "Types"], wcol(m["navies"], 2, namer=units))
+    L += [f"## Every regiment and ship ({len(m['regiments'])})", ""]
+    L += table(["Army or navy", "Stationed in", "Name", "Type", "Home province", "Morale"],
+               [(a, b, c, k.replace("_", " ").title(), h, mo) for a, b, c, k, h, mo in m["regiments"]])
     if m["missions"]:
         L += [f"## Missions completed ({len(m['missions'])})", "", ", ".join(map(str, m["missions"])), ""]
     L += [f"## Country history ({len(m['history'])})", ""] + table(["Date", "Event", "Detail"], [(d, loc.name(what), tag(x) if what == "changed_tag_from" else loc.known(x))
@@ -300,7 +330,7 @@ def md(m):
     L += ["## DLC and mods", "", ", ".join(map(str, m["dlc"])) or "_no DLC_", "", ", ".join(m["mods"]) or "_no mods_", ""]
     L += ["## Not decoded", "",
           (f"{m['unknownFields']} fields of the country block have no known name in this binary save and are left out. " if m["binary"] else "")
-          + "Unit positions are not broken out.", ""]
+          + "Armies and navies are placed by province only.", ""]
     return L
 
 

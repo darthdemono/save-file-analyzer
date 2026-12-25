@@ -123,6 +123,34 @@ def diplomacy(doc, root, pid, tags):
     return {"pacts": pacts, "relations": relations, "wars": wars}
 
 
+def person(chars, cultures, cid, today):
+    """(name, born, age, culture, religion, ideology, traits) of a character record, or None."""
+    r = chars.get(cid)
+    if not r:
+        return None
+    born = P.date(r[0x3244]) if r.get(0x3244) else None
+    age = None
+    if born and today:
+        (y, m, d), (by, bm, bd) = ([int(x) for x in s.split(".")] for s in (today, born))
+        age = y - by - ((m, d) < (bm, bd))
+    return (f"{clean(r.get(0x327A))} {clean(r.get(0x327B))}", born, age, cultures.get(r.get(0x27DD)), nice(r.get(0x27E3)),
+            nice(r.get(0x2A0E), "ideology_"), r["traits"])
+
+
+def people_of(doc, root, country, mine, cultures, today):
+    """Who holds which post: ruler 5357 and heir 5394 on the country, leader 2856 of an interest group,
+    commanders 06e3 of a formation or movement (checked on Sweden: Oscar and Charles Bernadotte)."""
+    chars = {int(k): r for k, r in records(doc, root, CHARACTERS)}
+    for r in chars.values():
+        r["traits"] = ", ".join(clean(t, "trait_") for t in flat(doc, r.get(0x0648)))
+    posts = [("Ruler", country.get(0x5357)), ("Heir", country.get(0x5394))]
+    posts += [(f"Leader, {nice(r.get(0x001B), 'ig_')}", r.get(0x2856)) for r in mine(GROUPS)]
+    posts += [(f"Commander, {clean(r.get(0x03BA))}", c) for r in mine(ARMIES) for c in flat(doc, r.get(0x06E3))]
+    posts += [(f"Leader, movement {nice(fields(doc, r.get(0x00DB)).get(0x00E1), 'movement_')}", c)
+              for r in mine(MOVEMENTS) for c in flat(doc, r.get(0x06E3))]
+    return [(post, *who) for post, cid in posts if (who := person(chars, cultures, cid, today))], chars
+
+
 def read(path):
     with open(path, "rb") as fh:
         raw = fh.read()
@@ -152,6 +180,15 @@ def read(path):
     def mine(manager):
         return [r for _, r in records(doc, root, manager) if r.get(OWNER) == pid]
 
+    hours = head.get(0x3245, 0)
+    today = P.date(hours) if hours else None
+    cultures = {int(k): nice(r.get(0x00E1)) for k, r in records(doc, root, CULTURES)}
+    notables, chars = people_of(doc, root, country, mine, cultures, today)
+
+    def who(cid):
+        r = chars.get(cid)
+        return f"{clean(r.get(0x327A))} {clean(r.get(0x327B))}" if r else None
+
     states = {int(k): r for k, r in records(doc, root, STATES)}
     held = {i for i, s in states.items() if s.get(OWNER) == pid}
     world = []  # (tag, GDP, population, prestige, standard of living, states, government, recognition)
@@ -160,7 +197,7 @@ def read(path):
             stats = fields(doc, r.get(0x330D))
             world.append((tags[int(k)], newest(doc, r, 0x3F16) or 0, sum(heads(stats.get(c)) for c in CLASSES),
                           newest(doc, r, 0x2939) or 0, newest(doc, r, 0x4F2F), len(flat(doc, r.get(STATES))),
-                          nice(r.get(0x280F), "gov_"), nice(r.get(0x31F7))))
+                          nice(r.get(0x280F), "gov_"), nice(r.get(0x31F7)), who(r.get(0x5357))))
     techs = records(doc, root, TECH)
     tech = next((r for _, r in techs if r.get(OWNER) == pid), {})
     have = {text(v) for v in flat(doc, tech.get(0x5BAD))}
@@ -169,9 +206,8 @@ def read(path):
     for r in mine(UNITS):
         key = nice(r.get(0x00E1), "combat_unit_type_")
         units[key] = units.get(key, 0) + 1
-    hours = head.get(0x3245, 0)
     return {
-        "file": os.path.basename(path), "date": P.date(hours) if hours else "unknown", "version": text(head.get(0x00EE)),
+        "file": os.path.basename(path), "date": today or "unknown", "notables": notables, "version": text(head.get(0x00EE)),
         "name": name, "tag": tags[pid], "rank": nice(head.get(0x00DF)), "government": nice(country.get(0x280F), "gov_"),
         "religion": nice(country.get(RELIGION)), "recognition": nice(country.get(0x31F7)),
         "dlc": [text(v) for v in flat(head_doc, head.get(0x55AF))], "mods": [text(v) for v in flat(head_doc, head.get(0x55B0))],
@@ -226,7 +262,7 @@ def md(m):
 
     L = [f"# Victoria 3: {m['name']}, {m['date']}", "", f"_Source: `{m['file']}`_", "", "## At a glance", ""]
     L += bullets([("Country", f"{m['name']} ({m['tag']}), {m['government']}, {m['recognition']}"), ("In-game date", m["date"]),
-                  ("Standing in the game", m["rank"]), ("GDP", f"£{money(last.get('GDP', 0))}, {rank(1)}"),
+                  ("Standing in the game", m["rank"]), *[(p, f"{nm}, age {age}") for p, nm, _, age, *_ in m["notables"] if p in ("Ruler", "Heir")], ("GDP", f"£{money(last.get('GDP', 0))}, {rank(1)}"),
                   ("Population", f"{population_:,}, {rank(2)}"), ("Prestige", f"{last.get('Prestige', 0):,.0f}, {rank(3)}"),
                   ("Standard of living", f"{last.get('Average standard of living', 0):.2f}"),
                   ("Literacy", f"{100 * last.get('Literacy (inferred)', 0):.1f}%"), ("States", len(m["regions"])),
@@ -251,6 +287,7 @@ def md(m):
     L += ["## Politics", "", "### Interest groups", ""] + table(["Group", "Clout %", "Approval", "Pop groups following"],
           [(g, round(c, 1), a, count) for g, c, a, count in m["groups"]])
     L += [f"### Laws in force ({len(m['laws'])})", ""] + table(["Law", "Replaced", "Since"], m["laws"])
+    L += ["### People in office", ""] + table(["Post", "Name", "Born", "Age", "Culture", "Religion", "Ideology", "Traits"], m["notables"])
     L += ["### Institutions", ""] + table(["Institution", "Level"], m["institutions"])
     L += ["### Political movements", "", ", ".join(f"{k} x{n}" if n > 1 else k for k, n in Counter(m["movements"]).most_common()) or "none", ""]
     L += [f"## Technology: {len(m['technologies'])} researched", "", ", ".join(m["technologies"]), ""]
@@ -266,18 +303,19 @@ def military_and_world(m):
     L += ["### Relations", ""] + table(["Country", "Relation"], sorted(m["relations"], key=lambda r: -r[1]))
     L += ["### Wars on record that name you", ""] + table(["Participants", "Over (inferred)"], m["wars"])
     L += ["### Trade routes", ""] + table(["Goods", "Level"], sorted(m["routes"]))
-    L += ["## The world", "", "Twenty largest economies in this save.", ""]
-    top = sorted(m["world"], key=lambda c: -c[1])[:20]
-    L += table(["#", "Country", "GDP", "Population", "Prestige", "Standard of living", "States", "Government", "Recognition"],
+    L += ["## The world", "", "Every country that holds a state, largest economy first.", ""]
+    top = sorted(m["world"], key=lambda c: -c[1])
+    L += table(["#", "Country", "GDP", "Population", "Prestige", "Standard of living", "States", "Government", "Recognition", "Ruler"],
                [(i + 1, c[0] + (" (you)" if c[0] == m["tag"] else ""), money(c[1]), c[2], round(c[3]),
-                 None if c[4] is None else round(c[4], 1), c[5], c[6], c[7]) for i, c in enumerate(top)])
+                 None if c[4] is None else round(c[4], 1), c[5], c[6], c[7], c[8]) for i, c in enumerate(top)])
     L += [f"## Active journal entries ({len(m['journal'])})", "", ", ".join(m["journal"]) or "none", ""]
     L += ["## World totals", ""] + table(["What", "Records"], list(m["counts"].items()))
     L += ["## Settings, DLC and mods", "", "Game rules: " + ", ".join(m["rules"]), "", "DLC: " + ", ".join(m["dlc"]), "",
           "Mods: " + (", ".join(m["mods"]) or "none"), ""]
     L += ["## How far to trust this", "", "The save names its fields by number and ships no table, so each field used here was "
           "identified from its values and cross-checked: population against the country totals, standard of living and literacy "
-          "against the recorded series. Treasury, debt, budget lines, market prices and characters are not decoded.", ""]
+          "against the recorded series. Treasury, debt, budget lines, market prices are not decoded. "
+          "Names are the game's text keys, so accented letters can look odd.", ""]
     return L
 
 

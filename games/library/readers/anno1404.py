@@ -151,8 +151,8 @@ def buildings_md(m):
 def fleet_md(m):
     mine = me(m)
     L = ["## Fleet", ""]
-    L += table(["Ship", "Type id", "Trade route", "Running", "Cargo"],
-               [(s["name"] or "(unnamed)", s["guid"],
+    L += table(["Ship", "Type (number when unnamed)", "Hit points", "Position", "Trade route", "Running", "Cargo"],
+               [(s["name"] or "(unnamed)", NAMES.get(str(s["guid"]), s["guid"]), s["hp"], s["at"],
                  mine["routes"][s["route"]][0] if 0 <= s["route"] < len(mine["routes"]) else "", s["active"],
                  ", ".join(f"{a} t {good(m, g)}" for g, a in s["cargo"]))
                 for s in m["ships"] if s["owner"] == mine["id"]])
@@ -221,7 +221,7 @@ def md(m):
     L = [f"# Anno 1404 save: {m['file']}", ""]
     for part in (world_md, people_md, economy_md, buildings_md, fleet_md, progress_md, islands_md):
         L += part(m)
-    return L + ["## Not decoded", "", "Terrain, coordinates, walking units and computer opponent planning are not listed.", ""]
+    return L + ["## Not decoded", "", "Terrain, building coordinates, walking units and computer opponent planning are not listed.", ""]
 
 
 def world_name(m):
