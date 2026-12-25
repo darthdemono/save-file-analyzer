@@ -124,6 +124,21 @@ KINDS = (("Bounty on a named pirate", r"Bounty|Tyrant|Interloper"), ("Assassinat
          ("Battle or patrol fight", r"Carnage|Clash|Hunt|Devils|Morass|Bushwhack|Siege|Skirmish|War|Aid|Relief|Attack|Assault|Storm|Swarm|Fleet|Vulnerable|Them"))
 
 
+# The game's public names (display names in FACTIONS.DAT). Player, Neutral and AntiPlayer have none.
+PUBLIC = {"Human Neutral": "Citizenry", "Human Military": "System Militia", "Human Pirate": "Red Devil Cartel",
+          "Scrapgut Pirate": "DoubleJack Thugs", "Korian Pirate": "Korian Outsiders", "Smugglers": "Outsiders",
+          "Merchant Guild": "Merchant's Guild", "Mercenary Guild": "Mercenaries' Guild", "Harvester Guild": "Harvester's Guild",
+          "Murath Scavenger": "Murath Scavengers", "Greel Syndicate": "Greel Syndicate", "Viriax": "Viriax",
+          "Lightborne": "Lightborne Cult", "Militia Deserters": "Militia Deserters"}
+STATUS = ("Hostile", "Friendly", "Neutral")  # relation codes 0, 1, 2
+
+
+def standings(row):
+    """(public name, status, standing) from the player's own row, best standing first."""
+    rows = [(PUBLIC[f], STATUS[c], round(v, 1)) for f, (c, v) in zip(FACTIONS, row) if f in PUBLIC]
+    return sorted(rows, key=lambda r: -r[2])
+
+
 def post(what):
     """Station model name such as Asteroidstationneutral2, as a kind of place."""
     s = re.sub(r"asteroid|station|\d", "", what.lower()).removeprefix("n") if "military" in what.lower() else \
@@ -184,10 +199,10 @@ def md(m):
     L += ["## Weapons fitted", ""] + table(["Weapon", "Type"], [(a, weapon(b)) for a, b in m["weapons"]])
     L += ["## Fitted equipment", ""] + table(["Kind", "Item", "Shop price", "Stored multiplier"], m["fitted"])
     L += ["## Stored equipment", ""] + table(["Kind", "Item", "Shop price", "Stored multiplier"], m["stored"])
-    L += ["## Faction standing", "", "Your standing with each faction. The relation code is the game's own: 0, 1 or 2.", ""]
-    L += table(["Faction", "Standing", "Relation code"], [(f, round(v, 1), c) for f, (c, v) in zip(FACTIONS, m["standing"][0])])
-    L += fold("Standing of every faction with every other", table(["Faction", *FACTIONS], [
-        (f, *[whole(v) for _, v in line]) for f, line in zip(FACTIONS, m["standing"])]))
+    L += ["## Faction standing", ""] + table(["Name", "Status", "Standing"], standings(m["standing"][0]))
+    shown = [i for i, f in enumerate(FACTIONS) if f in PUBLIC]
+    L += fold("Standing of every faction with every other", table(["Faction", *[PUBLIC[FACTIONS[i]] for i in shown]], [
+        (PUBLIC[FACTIONS[i]], *[whole(m["standing"][i][j][1]) for j in shown]) for i in shown]))
     L += ["## Missions accepted or running", ""] + table(["Title", "Reward", "Units", "Client or cargo", "Target", "From"], [
         (x["title"], x["reward"] or None, x["units"] or None, x["client"], x["target"], x["station"]) for x in m["accepted"] if x["title"]])
     L += ["## Missions held, by kind", "", "Kinds are sorted out from the titles.", ""]
