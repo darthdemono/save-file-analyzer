@@ -24,6 +24,20 @@ def counts(d):
     return ", ".join(f"{k} {v}" if v > 1 else k for k, v in d.items())
 
 
+def counts_of(d):
+    return ", ".join(f"{k} {v:,}" for k, v in d.items()) or "-"
+
+
+def _progress(c):
+    if not c["queue"]:
+        return "-"
+    return n(c["producedSoFar"]) + (f" of {n(c['productionCost'])}" if c["productionCost"] else "")
+
+
+def _loyalty(c):
+    return "-" if not c["loyalty"] else f"{n(c['loyalty'][0])} ({c['loyalty'][1]:+g} a turn)"
+
+
 def checklist(title, done, total, extra=()):
     missing = [x for x in total if x not in set(done)]
     L = [f"### {title}: {len(done)} of {len(total)}", "", f"**Done:** {', '.join(done) or 'none yet'}", ""]
@@ -100,15 +114,27 @@ def empire(m):
     L += table(["City", "Position", "Citizens", "Origin", "Wonders", "Buildings", "Started, not finished"],
                [(c["name"], f"{c['x']}, {c['y']}", c["population"], "founded by you" if c["founder"] == m["me"] else f"taken; founded by {name(c['founder'])}",
                  ", ".join(c["wonders"]) or "-", ", ".join(c["buildings"]) or "-", ", ".join(c["unfinished"]) or "-") for c in mine])
+    posts = {(g["owner"], g["city"]): g["governor"] for g in m["governors"] if g["city"]}
+    if mine:
+        L += ["### What each city is doing", "", "Production is what the city has put into the item so far. The cost is stored only for districts.", ""]
+        L += table(["City", "Producing", "Production so far", "Queued after", "Put into other items", "Food stored", "Culture towards the next tile", "Loyalty", "Main religion", "Governor"],
+                   [(c["name"], (c["queue"] or ["nothing"])[0], _progress(c), ", ".join(c["queue"][1:]) or "-", counts_of(c["banked"]),
+                     "-" if c["food"] is None else n(round(c["food"])), "-" if c["border"] is None else n(round(c["border"])), _loyalty(c), c["religion"] or "-", posts.get((m["me"], c["name"]), "-")) for c in mine])
     others = sorted((c for c in m["cities"] if c["owner"] != m["me"]), key=lambda c: (c["owner"], -c["population"]))
     L += [f"## Cities of others ({len(others)})", "", "<details><summary>Every other city</summary>", ""]
-    L += table(["Owner", "City", "Position", "Citizens", "Founded by", "Wonders", "Buildings", "Started, not finished"],
-               [(name(c["owner"]), c["name"], f"{c['x']}, {c['y']}", c["population"], name(c["founder"]), ", ".join(c["wonders"]) or "-",
-                 ", ".join(c["buildings"]) or "-", ", ".join(c["unfinished"]) or "-") for c in others])
+    L += table(["Owner", "City", "Position", "Citizens", "Founded by", "Producing", "Production so far", "Put into other items", "Loyalty", "Main religion", "Wonders", "Buildings"],
+               [(name(c["owner"]), c["name"], f"{c['x']}, {c['y']}", c["population"], name(c["founder"]), (c["queue"] or ["nothing"])[0], _progress(c),
+                 counts_of(c["banked"]), _loyalty(c), c["religion"] or "-", ", ".join(c["wonders"]) or "-", ", ".join(c["buildings"]) or "-") for c in others])
     L += ["</details>", ""]
     L += [f"## Your units ({len(m['myUnits'])})", ""]
-    L += table(["Unit", "Position", "Damage", "Formation (0 single, 1 corps or fleet, 2 army or armada)"],
-               [(u, f"{x}, {y}", d, f) for u, x, y, d, f in sorted(m["myUnits"])])
+    L += table(["Unit", "Position", "Damage", "Formation (0 single, 1 corps or fleet, 2 army or armada)", "Level", "Experience", "Promotions", "Job"],
+               [(u["unit"], f"{u['x']}, {u['y']}", u["damage"], u["formation"], u["level"] or "-", "-" if u["xp"] is None else u["xp"],
+                 ", ".join(u["promotions"]) or "-", u["job"] or "-") for u in sorted(m["myUnits"], key=lambda u: (u["unit"], -(u["xp"] or 0), u["x"], u["y"]))])
+    if m["governors"]:
+        living = {c["id"] for c in majors if c["cities"]}
+        rows = [(name(g["owner"]), g["governor"], g["city"] or ("a city no longer standing" if g["inPost"] else "unassigned"),
+                 "yes" if g["inPost"] else "no", ", ".join(g["promotions"]) or "-") for g in sorted(m["governors"], key=lambda g: g["owner"] != m["me"]) if g["owner"] in living]
+        L += ["## Governors", ""] + table(["Civilization", "Governor", "City", "Established", "Promotions"], rows)
     if m["hasResearch"]:
         L += ["## Research", ""]
         for title, done, progress, boosted, total, verb, boost in (
@@ -172,6 +198,31 @@ def story(m):
               if re.match(r"MOMENT_(RELIGION|PANTHEON)_FOUNDED", x["type"]) and x["subjects"]]
     if faiths:
         L += ["## Faith", ""] + table(["Turn", "Religion or belief", "Kind", "Founded by"], list(dict.fromkeys(faiths)))
+    if m["religions"]:
+        main = [c["religion"] for c in m["cities"]]
+        followers = lambda r: sum(c["followers"].get(r, 0) for c in m["cities"])
+        L += ["### Religions today", ""]
+        L += table(["Religion", "Founded by", "Turn", "Holy city", "Beliefs", "Cities where it leads", "Followers"],
+                   [(r["name"], name(r["founder"]), r["turn"], r["holy"], ", ".join(r["beliefs"]), main.count(r["name"]), followers(r["name"]))
+                    for r in m["religions"]])
+        mine = sorted((c for c in m["cities"] if c["owner"] == m["me"]), key=lambda c: -c["population"])
+        faith_names = [r["name"] for r in m["religions"]]
+        if mine:
+            L += ["### Followers in your cities", ""]
+            L += table(["City", "Citizens", *faith_names, "No religion"],
+                       [(c["name"], c["population"], *[c["followers"].get(r, 0) for r in faith_names],
+                         c["followers"].get("None", 0 if c["followers"] else c["population"])) for c in mine])
+    purse = [c for c in majors if c["faith"] is not None and c["cities"]]
+    if purse:
+        L += ["### Faith, pantheons and favour", ""]
+        L += table(["Civilization", "Faith banked", "Pantheon", "Diplomatic favour", "Favour earned", "Favour spent"],
+                   [(name(c["id"]), n(round(c["faith"])), c["pantheon"] or "-", *(c["favour"] or ("-", "-", "-"))) for c in purse])
+    living = [c for c in majors if c["cities"] and c["greatPoints"]]
+    if m["greatOffers"] and living:
+        L += ["## The race for great people", "", "Points banked, and points per turn, towards the person now on offer.", ""]
+        L += table(["Class", "On offer", "Points needed", *[name(c["id"]) for c in living]],
+                   [(k, person, n(cost), *[f"{n(int(p[0]))} ({p[1]:+g})" if (p := c["greatPoints"].get(k)) else "-" for c in living])
+                    for k, (person, cost) in m["greatOffers"].items()])
     people = [(x["turn"], x["subjects"]["GREAT_PERSON_INDIVIDUAL"], name(x["player"])) for x in moments
               if x["type"].startswith("MOMENT_GREAT_PERSON_CREATED") and "GREAT_PERSON_INDIVIDUAL" in x["subjects"]]
     if people:
@@ -214,13 +265,15 @@ def footer(m):
     L += bullets([("Save name", m["saveName"]), ("Ruleset", m["ruleset"]), ("Start era", m["startEra"]), ("Game version", m["gameVersion"]),
                   ("Platform", m["platform"]), ("Save size", f"{m['bytes']:,} bytes"), (f"Mods and DLC ({len(m['mods'])})", ", ".join(m["mods"]))])
     L += ["## How far to trust this", "",
-          "- Cities, citizens, borders, buildings, wonders, research, policies and the history figures are read from the save.",
+          "- Cities, citizens, borders, buildings, wonders, production, religions, loyalty, experience, research, policies and the history figures are read from the save.",
           "- The \"since turn 1\" counters do not subtract razed or traded cities, so founded plus captured can exceed the cities held now.",
           "- The map picture only roughly shows the half-tile offset between rows."]
     if not m["momentNamesTrusted"]:
         L.append("- Some historic moments point at table rows that did not check out, so their subjects are left out.")
-    return L + ["- Not decoded: which unit, district or project each city is producing, per-city yields, religion followers, great person points, loyalty "
-                "and unit experience.", ""]
+    return L + ["- Loyalty and great person points move at the rate shown unless something changes that turn.",
+                "- Promotion names are the game's identifiers made readable.",
+                "- Not in the save: each city's yields per turn, housing, amenities, and the cost of units, buildings and wonders. The game works them out "
+                "while it runs.", ""]
 
 
 def document(m):

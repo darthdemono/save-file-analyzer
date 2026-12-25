@@ -6,6 +6,7 @@ import time
 import zlib
 from collections import Counter
 
+from lib import civ6_detail as cd
 from lib import civ6_entries
 from lib import civ6_state as cs
 from lib.common import SaveError, blob, mtime
@@ -106,7 +107,7 @@ def read(path):
         civs[pid] = {"id": pid, "civ": label, "leader": "", "level": label, "major": False, "human": False}
     me = m["me"] = next((p for p, c in civs.items() if c["human"]), 0)
 
-    rows_of, research = cs.row_order(state), cs.players(state, turns)
+    rows_of, research = cs.row_order(state), cs.players(state, turns, units)
     cities = cs.cities(state, width, height, grid) if grid else []
     tail = max((p["span"][0] for p in research.values()), default=0)  # the moment ledger follows the player objects
     moments, trusted = cs.moments(state, turn, width, height, rows_of, tail)
@@ -147,7 +148,7 @@ def read(path):
                     "buildings": names(sorted((b for b in c["buildings"] if b not in cs.DB["wonders"]), key=order.get)),
                     "wonders": names(sorted(c["wonders"], key=order.get)),
                     "unfinished": names(sorted(c["unfinished"], key=order.get))} for c in cities]
-    m["myUnits"] = [(cs.name(u["type"]), u["x"], u["y"], u["damage"], u["formation"]) for u in units if u["owner"] == me]
+    _details(m, state, turn, width, height, cities, units, research, civs)
     m["history"] = {str(p): series[p] for p, c in civs.items() if c["major"] and p in series}
     m["moments"] = [{"turn": x["turn"], "type": x["type"], "title": known(x["type"]).removeprefix("Moment "), "player": x["player"],
                      "city": cs.name(x["city"]) if x["city"] else "",
@@ -162,6 +163,56 @@ def read(path):
         c["myEnvoys"] = envoys.get(pid, 0)
     m["mapInfo"] = _map(width, height, grid, me, civs, cities) if grid else None
     return m
+
+
+def _details(m, state, turn, width, height, cities, units, research, civs):
+    """Adds what lib/civ6_detail.py reads: city work, religions, loyalty, experience, great person points, governors."""
+    costs, at_plot = cd.districts(state, width, height), {(c["x"], c["y"]): c["name"] for c in cities}
+    place = lambda p: at_plot.get(p) or f"{p[0]}, {p[1]}"
+    faiths = cd.religions(state, turn)
+    faith_name = lambda r: (faiths[r]["name"] if r in faiths else "") or cs.name(r)
+    for c, out in zip(cities, m["cities"]):
+        d = cd.city(state, c["at"], c["end"], c["population"])
+        now = d["queue"][0] if d["queue"] else None
+        out["queue"] = [cs.name(q["type"]) for q in d["queue"]]
+        out["producedSoFar"] = round(d["banked"].get(now["type"], 0)) if now else None
+        out["productionCost"] = costs.get(now["plot"]) if now and now["type"].startswith("DISTRICT_") else None
+        out["banked"] = {cs.name(t): round(v) for t, v in d["banked"].items() if round(v) and not (now and t == now["type"])}
+        out["food"] = None if d["food"] is None else round(d["food"], 1)
+        out["border"] = None if d["border"] is None else round(d["border"], 1)
+        out["loyalty"] = [round(v, 1) for v in d["loyalty"]] if d["loyalty"] else None
+        out["religion"] = faith_name(d["majority"]) if d["majority"] else None
+        out["followers"] = {faith_name(r) if r else "None": f for r, f, _ in d["religions"]}
+    promotions = cd.flag_tables(state, "PROMOTION")
+    m["myUnits"] = []
+    for i, u in enumerate(units):
+        if u["owner"] != m["me"]:
+            continue
+        end = units[i + 1]["at"] if i + 1 < len(units) else len(state)
+        xp, level, taken = cd.experience(state, u["at"], end, promotions) or (None, None, [])
+        route, spread = cd.errand(state, u["at"], end)
+        job = ""
+        if route:
+            job = f"trade route from {place(route[2])} to {place(route[1])} since turn {route[0]}"
+        elif spread:
+            job = f"{spread[1]} spreads of {faith_name(spread[0])} left"
+        elif u["type"] == "UNIT_BUILDER":
+            job = f"{cs.i32(state, u['at'] + 80) // 256} builds left"
+        m["myUnits"].append({"unit": cs.name(u["type"]), "x": u["x"], "y": u["y"], "damage": u["damage"], "formation": u["formation"],
+                             "xp": xp, "level": level, "promotions": names(taken), "job": job})
+    purse = cd.treasury(state, [(p, r["span"][0]) for p, r in research.items()])
+    for pid, c in civs.items():
+        p = purse.get(pid, {})
+        c["faith"], c["pantheon"] = p.get("faith"), cs.name(p["pantheon"]) if p.get("pantheon") else None
+        c["favour"] = p.get("favour")
+        c["greatPoints"] = {cs.name(k): [round(v, 1) for v in pair] for k, pair in
+                            cd.great_person_points(state, *research[pid]["span"]).items()} if c["major"] and pid in research else {}
+    m["greatOffers"] = {cs.name(k): [cs.name(who), cost] for k, (who, cost) in cd.great_person_offers(state).items()}
+    m["religions"] = [{"name": faith_name(r), "founder": f["founder"], "turn": f["turn"], "holy": place(f["holy"]), "beliefs": names(f["beliefs"])}
+                      for r, f in sorted(faiths.items(), key=lambda kv: kv[1]["turn"])]
+    by_id = {(c["owner"], c["id"]): c["name"] for c in cities}
+    m["governors"] = [{"owner": owner, "governor": cs.name(g), "city": by_id.get(where) if where else None, "inPost": ready, "promotions": names(p)}
+                      for owner, g, where, ready, p in cd.governors(state)]
 
 
 def _map(width, height, grid, me, civs, cities):

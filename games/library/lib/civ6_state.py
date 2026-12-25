@@ -8,6 +8,7 @@ import json
 import re
 import struct
 import zlib
+from bisect import bisect
 from pathlib import Path
 
 from lib.common import SaveError
@@ -22,7 +23,8 @@ def civ6hash(name):
 TYPES = {civ6hash(n): (kind, n) for kind, names in DB["kinds"].items() for n in names}
 NONE = 0xFFFFFFFF
 BARBARIANS, FREE_CITIES = 63, 62
-_PREFIX = re.compile(r"^(LOC_)?(CONTINENT|TECH|CIVIC|UNIT|BUILDING|DISTRICT|TERRAIN|FEATURE|RESOURCE|IMPROVEMENT|POLICY|GOVERNMENT|MOMENT|CITY_NAME)_")
+_PREFIX = re.compile(r"^(LOC_)?(CONTINENT|TECH|CIVIC|UNIT|BUILDING|DISTRICT|TERRAIN|FEATURE|RESOURCE|IMPROVEMENT|POLICY|GOVERNMENT|MOMENT|CITY_NAME|"
+                     r"GOVERNOR_PROMOTION(_(AMBASSADOR|CARDINAL|EDUCATOR|MERCHANT|RESOURCE_MANAGER))?|PROMOTION)_")
 
 
 def name(token):
@@ -137,10 +139,15 @@ def tables(s, kind, stride, minimum=5, start=0, end=None):
     return out
 
 
-def player_order(turns):
-    """Player ids in the order their objects are written: majors and city states, with 62 and 63 after the first ten."""
+def player_order(turns, starts=(), units=()):
+    """Player ids in the order their objects are written. Free cities and barbarians come last in some saves and after
+    the first ten players in others; each object holds its owner's units, which tells the two apart."""
     used = [i for i, t in enumerate(turns) if t >= 0 and i < 62]
-    return [i for i in used if i < 10] + [i for i in (FREE_CITIES, BARBARIANS) if turns[i] >= 0] + [i for i in used if i >= 10]
+    extra = [i for i in (FREE_CITIES, BARBARIANS) if turns[i] >= 0]
+
+    def agreement(order):
+        return sum(order[k] == u["owner"] for u in units if 0 <= (k := bisect(starts, u["at"]) - 1) < len(order))
+    return max(used + extra, [i for i in used if i < 10] + extra + [i for i in used if i >= 10], key=agreement)
 
 
 def row_order(s):
@@ -158,14 +165,14 @@ def _between(found, start, end):
     return [table for off, table in found if start < off < end]
 
 
-def players(s, turns):
+def players(s, turns, units=()):
     """Research, government, policies and treasury of every player object."""
-    order = player_order(turns)
     done_tech, progress_tech = tables(s, "TECHNOLOGY", 5), tables(s, "TECHNOLOGY", 8)
     done_civic, progress_civic = tables(s, "CIVIC", 5), tables(s, "CIVIC", 8)
-    n = len(order)
+    n = sum(t >= 0 for t in turns)
     if not n or len(progress_tech) != n or len(done_tech) != 3 * n or len(progress_civic) != n or len(done_civic) != 2 * n:
         return {}
+    order = player_order(turns, [done_tech[3 * i][0] for i in range(n)], units)
     governments = tables(s, "GOVERNMENT", 8)
     units = tables(s, "UNIT", 8, minimum=100)
     policy_tables = _policy_tables(s)
@@ -243,12 +250,13 @@ def cities(s, width, height, grid):
         if cid != again or not (0 <= x < width and 0 <= y < height and 0 < population < 200 and 0 <= (cid & 0xFFFF) < 512
                                 and (cid >> 16) > (cid & 0xFFFF) and grid[y * width + x][4] == owner):
             continue
-        found[(x, y)] = {"owner": owner, "founder": founder, "x": x, "y": y, "population": population, "at": at}
+        found[(x, y)] = {"id": cid, "owner": owner, "founder": founder, "x": x, "y": y, "population": population, "at": at}
     out = sorted(found.values(), key=lambda c: c["at"])
     for i, city in enumerate(out):
         at = city["at"]
         end = min(out[i + 1]["at"] if i + 1 < len(out) else len(s), at + 30000)
         label = re.compile(rb"(.)\0\0\0(LOC_CITY_NAME_[A-Z0-9_]+)", re.S).search(s, at, min(at + 2500, end))
+        city["end"] = end
         city["name"] = name(label.group(2)[: label.group(1)[0]].decode()) if label else None
         city["name"] = city["name"] or name(register.get(city["y"] * width + city["x"]))
         from_name = label.start() if label else at
@@ -280,7 +288,7 @@ def units(s, width, height):
         kind = _type(h, "UNIT")
         if not kind or sep != -1 or not (-1 <= klass <= 4 and 0 <= x < width and 0 <= y < height and 0 <= owner < 64):
             continue
-        out.append({"type": kind, "owner": owner, "x": x, "y": y, "damage": min(s[at + 57], 100),
+        out.append({"type": kind, "owner": owner, "x": x, "y": y, "at": at, "class": klass, "damage": min(s[at + 57], 100),
                     "formation": max(0, struct.unpack_from("<b", s, at + 45)[0])})
     return out
 
