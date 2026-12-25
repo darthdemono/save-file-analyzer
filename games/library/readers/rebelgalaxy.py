@@ -6,6 +6,9 @@ import re, struct, zlib
 from collections import Counter
 
 from lib.common import SaveError, base, blob, bullets, duration, mtime, table, when
+from lib import rebelgalaxy_stations
+from lib.rebelgalaxy_pak import catalogue
+from lib.rebelgalaxy_world import boards, markets
 
 NAME = "Rebel Galaxy"
 SUFFIXES = (".zbs", ".zbs_bkup")
@@ -57,6 +60,7 @@ def read(path):
     worth, *counters = struct.unpack_from("<19I", d, p)  # the header figure is net worth, not cash
     found = strings(d)
     cash, ship, weapons, entities, plain = None, None, [], [], []
+    end = None
     i = 0
     while i < len(found):
         off, text = found[i]
@@ -78,6 +82,12 @@ def read(path):
         if not text.startswith("MEDIA/"):
             plain.append((off, text))
         i += 1
+    fitted = []
+    if ship and catalogue():  # equipment is stored as item numbers between the player ship and the next object
+        stop = next((o for o, t in found if o > end and t.startswith("MEDIA/") and "/PLAYER" not in t), end + 4000)
+        block = d[end:stop]
+        fitted = [(i["group"], i["name"], i["price"]) for i in catalogue()["items"]
+                  if i["id"] and i["group"] != "Ships" and struct.pack("<I", i["id"] & 0xFFFFFFFF) in block]
     stations = {name: pretty(k) for name, k in entities if "STATION" in k or "GUILD" in k}
     ships = Counter((name, pretty(k)) for name, k in entities if "/SHIPS/" in k and name not in stations)
     objects = Counter(pretty(k) for _, k in entities if "/OBJECTS/" in k)
@@ -93,8 +103,9 @@ def read(path):
         people.update(n for n in names if len(n.split()) >= 2 and n not in known)
     return {"path": str(path), "version": struct.unpack_from("<H", d, 0)[0], "play_seconds": play, "second_clock": other,
             "ship_name": head[0], "tracked": head[1], "credits": cash, "net_worth": worth, "counters": counters, "ship": ship,
-            "weapons": weapons, "stations": stations, "ships": ships, "objects": objects, "sectors": sectors,
-            "missions": [(title, text, ", ".join(names)) for text, (title, names) in missions.items()]}
+            "weapons": weapons, "fitted": sorted(fitted), "stations": stations, "ships": ships, "objects": objects, "sectors": sectors,
+            "missions": [(title, text, ", ".join(names)) for text, (title, names) in missions.items()],
+            "boards": boards(plain), "markets": markets(d, plain)}
 
 
 KINDS = (("Bounty on a named pirate", r"Bounty|Tyrant|Interloper"), ("Assassination", r"Junk Field|Anonymous|Target|Get "),
@@ -118,7 +129,7 @@ def kind(title):
 
 def reward(text):
     """Largest credit figure quoted in the mission text."""
-    return max((int(v.replace(",", "")) for v in re.findall(r"(\d[\d,]*) credits", text)), default=None)
+    return max((int(v.replace(",", "")) for v in re.findall(r"(\d[\d,]*) credits?\b", text)), default=None)
 
 
 def weapon(name):
@@ -153,6 +164,7 @@ def md(m):
                   ("Ships in the saved world", sum(m["ships"].values())), ("File time", when(mtime(m["path"]))),
                   ("Save version", m["version"])])
     L += ["## Weapons fitted", ""] + table(["Weapon", "Type"], [(a, weapon(b)) for a, b in m["weapons"]])
+    L += ["## Fitted equipment", ""] + table(["Kind", "Item", "Shop price"], m["fitted"])
     L += ["## Missions held, by kind", "", "Kinds are sorted out from the titles.", ""]
     rows = []
     for name in sorted({k for _, k, _, _, _ in missions}):
@@ -181,7 +193,8 @@ def md(m):
     L += fold("Unnamed header counters, by position",
               ["The counters that follow the credits grow as the ship plays. The file does not name them.", ""]
               + table(["Position", "Value"], list(enumerate(m["counters"], 1))))
-    L += ["## Not decoded", "", "Cargo hold, ship upgrades and faction standing are stored as numeric identifiers and are not listed.", ""]
+    L += rebelgalaxy_stations.md(m, reward)
+    L += ["## Not decoded", "", "Cargo hold, faction standing and most per-object numbers in the save are not read yet.", ""]
     return L
 
 
