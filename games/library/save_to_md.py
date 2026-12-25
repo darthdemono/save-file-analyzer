@@ -91,6 +91,8 @@ def publish(reader, key, out_dir):
     files = saves(reader)
     if not files:
         raise SaveError("no saves found")
+    if hasattr(reader, "current"):
+        files = reader.current(files)
     block, out = about(reader, files), Path(out_dir)
     for name, text in ((f"{key}_playthrough.md", newest_report(reader, files)),
                        (f"{key}_playthrough(combined).md", everything(reader, files))):

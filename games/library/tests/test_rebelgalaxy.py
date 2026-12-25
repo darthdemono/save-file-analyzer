@@ -14,6 +14,14 @@ class RebelGalaxy(unittest.TestCase):
         self.assertEqual(R.reward("pays 14,972 credits, up to 30,000 credits"), 30000)
         self.assertIsNone(R.reward("no money here"))
 
+    def test_current_career_follows_the_game_world(self):
+        saves = {"old": ["x", "y", "z"], "before": ["a", "b", "c"], "now": ["a", "b", "c", "d"]}
+        real, R.read = R.read, lambda f: {"stations": saves[f]}
+        try:
+            self.assertEqual(R.current(["old", "before", "now"]), ["before", "now"])
+        finally:
+            R.read = real
+
     def test_names(self):
         self.assertEqual(R.post("Asteroidstationneutral2"), "Neutral")
         self.assertEqual(R.post("Stationnmilitary"), "Military")

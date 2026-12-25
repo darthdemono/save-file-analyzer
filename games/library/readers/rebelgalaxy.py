@@ -234,6 +234,19 @@ def seen(m):
     return {"Weapons": [w for w, _ in m["weapons"]], "Sectors": m["sectors"], "Stations": list(m["stations"])}
 
 
+def current(files):
+    """Publish only the career being played. Ship names change and repeat between careers, but each
+    new game builds its own set of stations, so a save belongs if it shares most of the newest one's."""
+    worlds = {}
+    for f in files:
+        try:
+            worlds[f] = set(read(f)["stations"])
+        except (SaveError, OSError, ValueError, struct.error):
+            continue
+    newest = list(worlds.values())[-1] if worlds else set()
+    return [f for f, w in worlds.items() if len(w & newest) > len(newest) / 2]
+
+
 def latest(files):
     """Newest save of each ship, since each ship name is a separate career."""
     newest = {}
