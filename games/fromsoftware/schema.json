@@ -434,6 +434,38 @@
           "minimum": 0,
           "description": "Sekiro only: entries that resolved only to an engine development string — placeholder and debug rows, not items the game hands you. Counted rather than listed, so an uncertain name never sits beside a real one."
         },
+        "location": {
+          "type": "string",
+          "description": "Elden Ring: the area the character was saved in, from the slot's map id."
+        },
+        "flasks": {
+          "type": "object",
+          "description": "Elden Ring: flask charges.",
+          "required": ["crimson", "cerulean"],
+          "additionalProperties": false,
+          "properties": {
+            "crimson": { "type": "integer" },
+            "cerulean": { "type": "integer" }
+          }
+        },
+        "weapon_level": {
+          "type": "integer",
+          "description": "Elden Ring: the highest weapon upgrade the save records for matchmaking."
+        },
+        "great_rune_active": {
+          "type": "boolean",
+          "description": "Elden Ring: a Great Rune is active."
+        },
+        "equipped_spells": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Elden Ring: memorised sorceries and incantations."
+        },
+        "physick": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Elden Ring: the tears mixed in the Flask of Wondrous Physick."
+        },
         "equipped_weapons": {
           "type": "object",
           "additionalProperties": {

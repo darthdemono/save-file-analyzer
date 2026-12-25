@@ -274,8 +274,12 @@ def ds2_name(buf):
 #  at the first weapon word and weapons at the second, armour words are the item id
 #  less @ref DS2_EQUIP_ARMOR_D, and every other word is the item id itself.
 DS2_EQUIP_WEAPONS = (
-    ("Left Hand", 0x18C), ("Right Hand", 0x190), ("Left Hand 2", 0x194),
-    ("Right Hand 2", 0x198), ("Left Hand 3", 0x19C), ("Right Hand 3", 0x1A0),
+    ("Left Hand", 0x18C),
+    ("Right Hand", 0x190),
+    ("Left Hand 2", 0x194),
+    ("Right Hand 2", 0x198),
+    ("Left Hand 3", 0x19C),
+    ("Right Hand 3", 0x1A0),
 )
 DS2_EQUIP_ARMOR = (("Head", 0x1A4), ("Chest", 0x1A8), ("Hands", 0x1AC), ("Legs", 0x1B0))
 DS2_EQUIP_ARMOR_D = 10000000
@@ -295,7 +299,9 @@ def ds2_equipped(buf, item_db):
         for o in range(start, min(end, len(buf)) - 15, 16):
             iid = u32(buf, o)
             if iid in item_db:
-                owned[iid].add((u8(buf, o + DS2_REINF_OFF), u8(buf, o + DS2_INFUSE_OFF)))
+                owned[iid].add(
+                    (u8(buf, o + DS2_REINF_OFF), u8(buf, o + DS2_INFUSE_OFF))
+                )
 
     def name(off, cats, add=0):
         iid = (u32(buf, off) or 0) + add

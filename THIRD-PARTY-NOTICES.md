@@ -61,6 +61,7 @@ turn themselves off — leaving a parser with no relationship to any GPL project
 
 | Project | What was used |
 |---|---|
+| [zebbedaja/er-save-parser](https://github.com/zebbedaja/er-save-parser) | Elden Ring slot section layout and lookup data. Copyright (c) 2026 Daniel Zsebedits; licence text in `games/fromsoftware/db_er/README.txt`. |
 | [alfizari/Dark-Souls-3-Save-Editor-PS4-PC](https://github.com/alfizari/Dark-Souls-3-Save-Editor-PS4-PC) | DS3 stat offsets, play time, and the event-flag region block walk. This is the one place an *algorithm* was ported rather than a constant read off — and it is MIT, which imposes nothing incompatible. |
 | [alfizari/Dark-Souls-2-Save-Editor-PS4-PC](https://github.com/alfizari/Dark-Souls-2-Save-Editor-PS4-PC) | DS2 offsets and item tables. |
 | [tarvitz/dsfp](https://github.com/tarvitz/dsfp) | The PtDE load-screen roster record and the deaths struct. |
@@ -71,6 +72,8 @@ turn themselves off — leaving a parser with no relationship to any GPL project
 
 | Project | What was used |
 |---|---|
+| [ClayAmore/ER-Save-Editor](https://github.com/ClayAmore/ER-Save-Editor) | Elden Ring region and boss location names in `db_er/progress.json`. |
+| [ClayAmore/ER-Save-Lib](https://github.com/ClayAmore/ER-Save-Lib) | The Elden Ring event flag block index. |
 | [alfizari/Dark-Souls-Remastered-Save-Editor](https://github.com/alfizari/Dark-Souls-Remastered-Save-Editor) | DSR and DS1 offsets, the gender byte, and item tables. |
 | [alfizari/Sekiro-Save-Editor](https://github.com/alfizari/Sekiro-Save-Editor) | Sekiro slot field offsets, the GaItem and item-list region offsets and record shapes, the item type nibbles, and English item names. **Its licence is ambiguous** — the repository carries Apache-2.0 while its README claims MIT — so it is listed under the more restrictive of the two rather than the more convenient one. Nothing here depends on which it is: what was taken is byte offsets and record sizes, which are measurements of a file format FromSoftware defined, and no code from it is reproduced. |
 

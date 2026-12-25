@@ -444,7 +444,12 @@ def dsr_find_anchor(buf):
 #  order. Measured on 25 character slots: shields sit in the "Left" words and swords in
 #  the "Right" ones. PtDE has no save here to check against, so it is not read.
 DSR_EQUIP = {
-    "weapons": (("Left Hand", 253), ("Right Hand", 257), ("Left Hand 2", 261), ("Right Hand 2", 265)),
+    "weapons": (
+        ("Left Hand", 253),
+        ("Right Hand", 257),
+        ("Left Hand 2", 261),
+        ("Right Hand 2", 265),
+    ),
     "armors": (("Head", 285), ("Chest", 289), ("Hands", 293), ("Legs", 297)),
     "rings": (305, 309),
     "ammo": (269, 273, 277, 281),

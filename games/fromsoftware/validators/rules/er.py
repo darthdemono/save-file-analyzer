@@ -7,8 +7,8 @@ from .common import level_vs_stats, souls_above_cap, stat_above_cap, stat_below_
 RULES = [level_vs_stats, stat_above_cap, stat_below_floor, souls_above_cap]
 
 UNIMPLEMENTED = [
-    "item stack caps and quantities (ER quantities are not read at all)",
+    "item stack caps (quantities are read, the game's caps table is not)",
     "weapon upgrade caps, ash-of-war legality (no reinforce data)",
-    "anything flag-based (ER's flag region is unsolved, so no boss, grace or pickup "
-    "state exists to check against)",
+    "anything flag-based (bosses, graces and unlocks are read, but no rule checks "
+    "one against another)",
 ]

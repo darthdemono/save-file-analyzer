@@ -390,6 +390,14 @@ SDT_MINIBOSS_NOTE = (
 )
 
 
+ER_GRACE_NOTE = "each Site of Grace's own event flag, by area"
+
+
+ER_WORLD_NOTE = (
+    "each unlock's own event flag — exact for the flags the published list names"
+)
+
+
 # Only six areas have a derived flag-group base, so this counts what is TRACKED, not
 # what the game ships. An area absent from the list is unmapped, not empty.
 DS3_PICKUP_NOTE = (
@@ -492,12 +500,29 @@ def md_for_character(ch, slot_no):
         L.append(f"- **Class:** {ch['klass']}")
     if ch.get("covenant"):
         L.append(f"- **Covenant:** {ch['covenant']}")
+    if ch.get("location"):
+        L.append(f"- **Current Area:** {ch['location']}")
     if ch.get("gender"):
         L.append(f"- **Sex:** {ch['gender']}")
     if ch["ng_plus"] is not None:
         ng = "New Game" if ch["ng_plus"] == 0 else f"New Game +{ch['ng_plus']}"
         L.append(f"- **Playthrough:** {ng}")
-    if ch["soul_memory"] is not None:
+    if ch["game"] == "er":
+        if ch["soul_memory"] is not None:
+            L.append(f"- **Total Runes Earned:** {fmt(ch['soul_memory'])}")
+        if ch.get("flasks"):
+            f = ch["flasks"]
+            L.append(
+                f"- **Flask Charges:** {f['crimson']} Crimson, {f['cerulean']} Cerulean"
+            )
+        if ch.get("weapon_level") is not None:
+            L.append(
+                f"- **Highest Weapon Upgrade (matchmaking):** +{ch['weapon_level']}"
+            )
+        if ch.get("great_rune_active") is not None:
+            active = "Yes" if ch["great_rune_active"] else "No"
+            L.append(f"- **Great Rune Active:** {active}")
+    elif ch["soul_memory"] is not None:
         L.append(
             f"- **Soul Memory:** {fmt(ch['soul_memory'])}  _(total souls earned — main progress metric)_"
         )
@@ -715,7 +740,9 @@ def md_for_character(ch, slot_no):
         # DS1 reads the real bonfire list (so it can say kindle level, and can list a
         # discovered-but-unlit one); DS3 only has flag bits per area. Different note.
         note = (
-            DS1_BONFIRE_NOTE
+            ER_GRACE_NOTE
+            if ch.get("game") == "er"
+            else DS1_BONFIRE_NOTE
             if ch.get("game") in ("dsr", "ptde")
             else DS2_BONFIRE_NOTE
             if ch.get("game") in DS2_GAMES
@@ -725,9 +752,10 @@ def md_for_character(ch, slot_no):
         )
         # Sekiro has no bonfires; calling its idols one would be the same kind of wrong
         # as printing a soul level for a game that has none.
-        head = (
-            "Sculptor's Idols Lit" if ch.get("game") == "sdt" else "Bonfires Discovered"
-        )
+        head = {
+            "sdt": "Sculptor's Idols Lit",
+            "er": "Sites of Grace Discovered",
+        }.get(ch.get("game"), "Bonfires Discovered")
         L += [f"### {head} ({lit} of {total}, in {n} of {areas} areas)  _({note})_", ""]
         for name, c, named, tot, missing in ch["bonfire_areas"]:
             row = f"- {name}: {c}/{tot}"
@@ -756,7 +784,8 @@ def md_for_character(ch, slot_no):
     if ch.get("world_flags"):
         got = sum(c for _a, c, _n, _t, _m in ch["world_flags"])
         total = sum(t for _a, _c, _n, t, _m in ch["world_flags"])
-        L += [f"### World State ({got} of {total} tracked)  _({DS1_WORLD_NOTE})_", ""]
+        note = ER_WORLD_NOTE if ch["game"] == "er" else DS1_WORLD_NOTE
+        L += [f"### World State ({got} of {total} tracked)  _({note})_", ""]
         for cat, c, names, tot, missing in ch["world_flags"]:
             row = f"- {cat}: {c}/{tot}"
             # Mid-dot, not comma: half these names contain a comma of their own
@@ -890,12 +919,14 @@ def md_for_character(ch, slot_no):
         }
         found, total = len(ch["bosses"]), ch.get("boss_total")
         count = f"{found} of {total} tracked" if total else f"{found}"
-        L += [
-            f"### Bosses Defeated ({count})  _(a floor — from defeat "
-            "flags, held boss souls, progression, and NG+ clears; a boss whose soul "
-            "was consumed and isn't gated may still be missing)_",
-            "",
-        ]
+        note = (
+            "each boss's own defeat flag, so it reads the current journey"
+            if ch["game"] == "er" and "boss_total" in ch
+            else "a floor — from defeat flags, held boss souls, progression, and "
+            "NG+ clears; a boss whose soul was consumed and isn't gated may still "
+            "be missing"
+        )
+        L += [f"### Bosses Defeated ({count})  _({note})_", ""]
         for boss, srcs in ch["bosses"].items():
             L.append(f"- {boss}  _({', '.join(SRC[s] for s in srcs)})_")
         L.append("")
@@ -923,6 +954,7 @@ def md_for_character(ch, slot_no):
         or ch.get("equipped_rings")
         or ch.get("equipped_ammo")
         or ch.get("equipped_items")
+        or ch.get("equipped_spells")
     ):
         L += ["### Equipped  _(worn gear read from the equip slots)_", ""]
         L += [
@@ -933,7 +965,9 @@ def md_for_character(ch, slot_no):
             f"- **{slot}:** {name}"
             for slot, name in ch.get("equipped_armor", {}).items()
         ]
-        if ch.get("equipped_rings"):
+        if ch.get("equipped_rings") and ch["game"] == "er":
+            L.append(f"- **Talismans:** {', '.join(ch['equipped_rings'])}")
+        elif ch.get("equipped_rings"):
             # With the effect table loaded each ring gets its own line and what it
             # does; without it (or for a ring the table doesn't cover) the old
             # one-line list is still the fallback, so nothing is lost.
@@ -950,6 +984,10 @@ def md_for_character(ch, slot_no):
             L.append(f"- **Ammo:** {', '.join(ch['equipped_ammo'])}")
         if ch.get("equipped_items"):
             L.append(f"- **Item slots:** {', '.join(ch['equipped_items'])}")
+        if ch.get("equipped_spells"):
+            L.append(f"- **Spells:** {', '.join(ch['equipped_spells'])}")
+        if ch.get("physick"):
+            L.append(f"- **Wondrous Physick:** {', '.join(ch['physick'])}")
         L.append("")
 
     # A game with nothing to list gets no heading. Nightreign at roster tier has no

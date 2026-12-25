@@ -1774,12 +1774,257 @@ function erFindStats(buf, level) {
   }
   return null;
 }
+// The slot is sequential and several sections vary in length. Layout as documented by
+// ClayAmore/ER-Save-Lib and the SaveForge spec; port of er_layout in sl2/er.py.
+const ER_PGD_LEN = 0x1b0,
+  ER_SPEFFECTS_LEN = 13 * 16,
+  ER_FLAGS_LEN = 0x1bf99f,
+  ER_HELD_CAP = 0xa80,
+  ER_HELD_KEY_CAP = 0x180,
+  ER_BOX_CAP = 0x780,
+  ER_BOX_KEY_CAP = 0x80;
+const ER_PGD_VIGOR = 0x34,
+  ER_PGD_LEVEL = 0x60,
+  ER_PGD_RUNE_MEMORY = 0x68,
+  ER_PGD_FP_MAX = 0x18,
+  ER_PGD_CLASS = 0xb7,
+  ER_PGD_WEAPON_LEVEL = 0xda,
+  ER_PGD_GREAT_RUNE_ON = 0xf7,
+  ER_PGD_CRIMSON = 0xf9,
+  ER_PGD_CERULEAN = 0xfa;
+const ER_CLASSES = [
+  "Vagabond", "Warrior", "Hero", "Bandit", "Astrologer",
+  "Prophet", "Confessor", "Samurai", "Prisoner", "Wretch",
+];
+const ER_HANDLE_DIRECT = { 0xa: 0x2, 0xb: 0x4 };
+const ER_EQ_WEAPONS = [
+  [1, "Right Hand"], [3, "Right Hand 2"], [5, "Right Hand 3"],
+  [0, "Left Hand"], [2, "Left Hand 2"], [4, "Left Hand 3"],
+];
+const ER_EQ_ARMOR = [[12, "Head"], [13, "Chest"], [14, "Arms"], [15, "Legs"]];
+const ER_EQ_AMMO = [6, 8, 7, 9],
+  ER_EQ_TALISMANS = [17, 18, 19, 20],
+  ER_EQ_ITEMS = Array.from({ length: 16 }, (_, i) => 22 + i);
+const ER_WORLD = [
+  ["greatRune", "Great Runes", true], ["mendingRune", "Mending Runes", true],
+  ["keyItems", "Key Tools", true], ["acquiredMap", "Map Fragments", true],
+  ["affinity", "Weapon Affinities", true], ["ashOfWar", "Ashes of War Acquired", true],
+  ["cookbook", "Cookbooks", true], ["crystalTear", "Crystal Tears", true],
+  ["goldenSeed", "Golden Seeds", true], ["sacredTear", "Sacred Tears", true],
+  ["memoryStone", "Memory Stones", false], ["talismanPouch", "Talisman Pouches", false],
+  ["crackedPot", "Cracked Pots", false], ["ritualPot", "Ritual Pots", false],
+  ["perfumeBottle", "Perfume Bottles", false], ["heftyCrackedPot", "Hefty Cracked Pots", false],
+];
+const ER_ENDINGS = { 20: "Age of Fracture", 21: "Age of Stars", 22: "Lord of the Frenzied Flame" };
+
+// Accepted only when the block it lands on passes the rune-level identity and agrees
+// with the roster level; otherwise the content search and the bare GaItem list stand.
+function erLayout(buf, level) {
+  const version = u32(buf, 16);
+  if (!version) return null;
+  let o = ER_GAITEM_START;
+  const handles = new Map();
+  for (let n = 0, max = version <= 81 ? 0x13fe : ER_GAITEM_COUNT; n < max; n++) {
+    const handle = u32(buf, o),
+      iid = u32(buf, o + 4);
+    if (handle == null || iid == null) return null;
+    o += 8;
+    const kind = handle >>> 28;
+    if (handle && kind !== 0xc) o += kind === 0x8 ? 13 : 8;
+    if (handle) handles.set(handle, iid);
+  }
+  const r = { handles, pgd: o };
+  const stats = Array.from({ length: 8 }, (_, i) => u32(buf, o + ER_PGD_VIGOR + 4 * i));
+  if (
+    level == null ||
+    u32(buf, o + ER_PGD_LEVEL) !== level ||
+    !stats.every((x) => x != null && x >= 1 && x <= 99) ||
+    stats.reduce((a, b) => a + b, 0) - ER_LEVEL_BASE !== level
+  )
+    return null;
+  o += ER_PGD_LEN + ER_SPEFFECTS_LEN + 0x58 + 0x1c + 0x58 + 0x58;
+  r.held = o;
+  o += 4 + ER_HELD_CAP * 12 + 4 + ER_HELD_KEY_CAP * 12 + 8;
+  r.spells = o;
+  o += 14 * 8 + 4 + (10 * 8 + 4 + 6 * 8 + 8) + 6 * 4;
+  const projectiles = u32(buf, o);
+  if (projectiles == null) return null;
+  o += 4 + projectiles * 8;
+  r.equip = o;
+  o += 39 * 4;
+  r.physick = o;
+  o += 12 + 0x12f;
+  r.box = o;
+  o += 4 + ER_BOX_CAP * 12 + 4 + ER_BOX_KEY_CAP * 12 + 8 + 256;
+  r.regions = o;
+  const regions = u32(buf, o);
+  if (regions == null) return null;
+  o += 4 + regions * 4 + 40 + 1 + 68 + 8;
+  let size = u32(buf, o + 4);
+  if (size == null) return null;
+  o += 8 + size + 52 + 8 + 7000 * 16;
+  size = u32(buf, o + 4);
+  if (size == null) return null;
+  o += 8 + size + 3;
+  r.deaths = o;
+  o += 4 + 4 + 1 + 4 + 4 + 1 + 4 + 4;
+  if (o + ER_FLAGS_LEN >= buf.length || buf[o + ER_FLAGS_LEN] !== 0) return null;
+  r.flags = o;
+  return r;
+}
+
+// Flags sit in blocks of 1000, placed by the game's own block index, high bit first.
+function erFlag(buf, base, bst, flag) {
+  const block = bst[Math.floor(flag / 1000)];
+  if (block === undefined) return false;
+  const n = flag % 1000;
+  return !!(buf[base + block * 125 + (n >> 3)] & (0x80 >> (n % 8)));
+}
+
+function erPlaytime(menu, i) {
+  const length = u32(menu, ER_MENU_LEN_OFF);
+  if (length == null) return null;
+  const base = ER_MENU_DATA_OFF + length + ER_SLOT_COUNT + i * ER_PROFILE_STRIDE;
+  return u32(menu, base + ER_PROFILE_LEVEL_OFF + 4);
+}
+
+const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+function erDetail(buf, lay, iddb, progress) {
+  const nameOf = (iid) => erResolve(iid, iddb)[0];
+  const held = new Map(),
+    keys = new Map(),
+    box = new Map(),
+    cats = new Map();
+  let unknown = 0;
+  for (const [offset, cap, bucket] of [
+    [lay.held, ER_HELD_CAP, held],
+    [lay.held + 4 + ER_HELD_CAP * 12, ER_HELD_KEY_CAP, keys],
+    [lay.box, ER_BOX_CAP, box],
+    [lay.box + 4 + ER_BOX_CAP * 12, ER_BOX_KEY_CAP, box],
+  ]) {
+    for (let k = 0; k < cap; k++) {
+      const handle = u32(buf, offset + 4 + 12 * k),
+        qty = u32(buf, offset + 8 + 12 * k);
+      if (!handle || handle === 0xffffffff) continue;
+      const direct = ER_HANDLE_DIRECT[handle >>> 28];
+      const iid =
+        direct !== undefined
+          ? direct * 0x10000000 + (handle & 0x0fffffff)
+          : lay.handles.get(handle);
+      if (iid === undefined || ER_EMPTY_SLOT_IDS.has(iid) || !qty) continue;
+      const [nm, cat] = erResolve(iid, iddb);
+      if (nm) {
+        bucket.set(nm, (bucket.get(nm) || 0) + qty);
+        cats.set(nm, cat);
+      } else unknown++;
+    }
+  }
+  const rows = (m) => [...m].sort((a, b) => byName(a[0], b[0]));
+  const inv = {};
+  for (const [nm, q] of rows(held)) (inv[cats.get(nm)] ||= []).push([nm, q]);
+  if (box.size) inv.storage = rows(box);
+  const out = {
+    inv,
+    key_items: rows(keys),
+    unknown_count: unknown,
+    boss_souls: rows(new Map([...keys, ...box, ...held])).filter(([n]) =>
+      n.includes("Remembrance"),
+    ),
+  };
+
+  const eq = Array.from({ length: 39 }, (_, k) => u32(buf, lay.equip + 4 * k));
+  const gear = (i) =>
+    eq[i] == null || eq[i] === 0xffffffff || ER_EMPTY_SLOT_IDS.has(eq[i]) ? null : nameOf(eq[i]);
+  const slots = (list) => {
+    const o = {};
+    for (const [i, slot] of list) if (gear(i)) o[slot] = gear(i);
+    return o;
+  };
+  out.equipped_weapons = slots(ER_EQ_WEAPONS);
+  out.equipped_armor = slots(ER_EQ_ARMOR);
+  out.equipped_ammo = ER_EQ_AMMO.map(gear).filter(Boolean);
+  out.equipped_rings = ER_EQ_TALISMANS.map(gear).filter(Boolean);
+  out.equipped_items = ER_EQ_ITEMS.map(gear).filter(Boolean);
+  out.equipped_spells = Array.from({ length: 14 }, (_, k) => u32(buf, lay.spells + 8 * k))
+    .filter((s) => s !== 0xffffffff)
+    .map((s) => nameOf((0x40000000 | s) >>> 0))
+    .filter(Boolean);
+  out.physick = [0, 1]
+    .map((k) => u32(buf, lay.physick + 4 * k))
+    .filter((t) => t !== 0xffffffff)
+    .map(nameOf)
+    .filter(Boolean);
+
+  const p = lay.pgd;
+  out.klass = ER_CLASSES[buf[p + ER_PGD_CLASS]] ?? null;
+  out.fp = u32(buf, p + ER_PGD_FP_MAX);
+  out.soul_memory = u32(buf, p + ER_PGD_RUNE_MEMORY);
+  out.flasks = { crimson: buf[p + ER_PGD_CRIMSON], cerulean: buf[p + ER_PGD_CERULEAN] };
+  out.weapon_level = buf[p + ER_PGD_WEAPON_LEVEL];
+  out.great_rune_active = !!buf[p + ER_PGD_GREAT_RUNE_ON];
+  out.deaths = u32(buf, lay.deaths);
+  if (!progress) return out;
+
+  const tile = [23, 22, 21, 20].map((i) => String(buf[i]).padStart(2, "0")).join("_");
+  out.location = progress.maps[tile] ?? `map m${tile}`;
+  const flags = progress.flags;
+  const isSet = (e) => erFlag(buf, lay.flags, progress.bst, e[0]);
+
+  const laps = (flags.ng || []).filter((e) => e[0] >= 50 && e[0] <= 58 && isSet(e));
+  out.ng_plus = laps.length ? Math.max(...laps.map((e) => e[0] - 50)) : null;
+  out.endings = (flags.ending || []).filter(isSet).map((e) => ER_ENDINGS[e[0]]);
+
+  const bosses = flags.boss || [];
+  out.bosses = {};
+  for (const e of bosses) if (isSet(e)) out.bosses[e[1]] = ["flag"];
+  out.boss_total = bosses.length;
+  out.bosses_missing = bosses.filter((e) => !isSet(e)).map((e) => e[1]).sort(byName);
+
+  const areas = new Map();
+  for (const e of flags.grace || []) {
+    if (!areas.has(e[2])) areas.set(e[2], [[], []]);
+    areas.get(e[2])[isSet(e) ? 0 : 1].push(e[1]);
+  }
+  out.bonfire_areas = [...areas].map(([area, [lit, missing]]) => [
+    area,
+    lit.length,
+    lit,
+    lit.length + missing.length,
+    missing,
+  ]);
+
+  const world = [];
+  for (const [key, title, named] of ER_WORLD) {
+    const entries = flags[key] || [];
+    if (!entries.length) continue;
+    const got = entries.filter(isSet).map((e) => e[1]);
+    const left = entries.filter((e) => !isSet(e)).map((e) => e[1]);
+    // An entry the published list leaves nameless is counted, not listed.
+    world.push([
+      title,
+      got.length,
+      named ? got.filter(Boolean) : [],
+      entries.length,
+      named ? left.filter(Boolean) : [],
+    ]);
+  }
+  const known = [];
+  for (let k = 0, n = u32(buf, lay.regions); k < n; k++) {
+    const nm = progress.regions[u32(buf, lay.regions + 4 + 4 * k)];
+    if (nm !== undefined) known.push(nm);
+  }
+  world.push(["Map Regions Entered", known.length, known, Object.keys(progress.regions).length, []]);
+  out.world_flags = world;
+  return out;
+}
+
 // The ids that mean "this slot is empty", not "the character owns this": weapon row
 // 110000 is Unarmed, armour rows 10000/10100/10200/10300 are the bare Head/Body/Arms/
 // Legs. Every living character has them, so listing them reads as "carries: Unarmed,
 // Arms, Legs". Skipped, and not counted as unrecognised. See er.py.
 const ER_EMPTY_SLOT_IDS = new Set([0x0001adb0, 0x10002710, 0x10002774, 0x100027d8, 0x1000283c]);
-function erParse(buf, iddb, name, level) {
+function erParse(buf, iddb, name, level, progress) {
   const buckets = {};
   let unknown = 0;
   for (const iid of erGaitems(buf)) {
@@ -1788,18 +2033,19 @@ function erParse(buf, iddb, name, level) {
     if (nm) (buckets[cat] || (buckets[cat] = new Set())).add(nm);
     else if (cat) unknown++;
   }
-  if (!Object.values(buckets).some((s) => s.size)) return null;
+  const lay = erLayout(buf, level);
+  if (!lay && !Object.values(buckets).some((s) => s.size)) return null;
   const inv = {};
   for (const c in buckets) inv[c] = [...buckets[c]].sort().map((n) => [n, null]);
   const remembrances = [];
   for (const c in buckets)
     for (const n of [...buckets[c]].sort())
       if (n.includes("Remembrance")) remembrances.push([n, null]);
-  const v = erFindStats(buf, level);
+  const v = lay ? lay.pgd + ER_PGD_VIGOR : erFindStats(buf, level);
   const stats = {};
   if (v != null) for (const [k, d] of ER_STAT_D) stats[k] = u32(buf, v + d);
   const has = v != null;
-  return {
+  const ch = {
     tier: has ? "full" : "inventory",
     game: "er",
     name: name && isValidName(name) ? name : "(unnamed slot)",
@@ -1817,6 +2063,7 @@ function erParse(buf, iddb, name, level) {
     inv,
     unknown_count: unknown,
   };
+  return lay ? Object.assign(ch, erDetail(buf, lay, iddb, progress)) : ch;
 }
 
 // ── Sekiro ────────────────────────────────────────────────────────────────
@@ -2475,11 +2722,16 @@ export function parseSave(data, dbs) {
       if (i >= entries.length) continue;
       const [active, name, level] = i < roster.length ? roster[i] : [true, null, null];
       if (!active) continue;
-      const slot = decryptNone(blobOf(data, entries[i]));
-      const ch = erParse(slot, dbs.er.items, name, level);
+      // The whole entry, checksum included: every ER offset counts from there.
+      const slot = blobOf(data, entries[i]);
+      const ch = erParse(slot, dbs.er.items, name, level, dbs.er.progress);
       if (ch) {
-        attachDefeatedBosses(ch, dbs);
-        attachProgressTotals(ch, dbs);
+        ch.play_time = erPlaytime(menu, i);
+        // Boss flags are exact; Remembrance inference is only the fallback.
+        if (ch.boss_total === undefined) {
+          attachDefeatedBosses(ch, dbs);
+          attachProgressTotals(ch, dbs);
+        }
         characters.push({ slot: label(i), ch });
       }
     }

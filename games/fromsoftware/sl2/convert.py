@@ -25,7 +25,13 @@ from .ds3 import (
     ds3_parse,
     ds3_playtime,
 )
-from .er import er_parse, er_roster, load_er_db
+from .er import (
+    er_parse,
+    er_playtime,
+    er_roster,
+    load_er_db,
+    load_er_progress,
+)
 from .itemdb import DS1_DB_FILES, DS2_DB_FILES, load_item_db, load_scan_db
 from .keys import DS2_VANILLA_KEY, DS3_KEY, DSR_KEY
 from .nr import (
@@ -163,9 +169,10 @@ GAMES = {
         "Dark Souls III, the stats are found by content rather than a fixed "
         "spot — the tool looks for the eight numbers that add up to the "
         "character's level — which matters more here because that stat "
-        "block sits in a different place for every character. Every item "
-        "the character owns is read from the game's item array and matched "
-        "to its real name",
+        "block sits in a different place for every character. The slot is "
+        "then walked section by section, which gives the held inventory and "
+        "storage with their counts, the equipped gear, and the event flags the "
+        "game keeps for Sites of Grace, bosses and unlocks",
     },
     "sdt": {
         "title": "Sekiro: Shadows Die Twice",
@@ -553,25 +560,27 @@ def parse_save(data, base_dir):
         iddb = load_er_db(os.path.join(base_dir, cfg["db"]))
         if not iddb:
             sys.exit(f"No item database found in {os.path.join(base_dir, cfg['db'])}")
+        progress = load_er_progress(os.path.join(base_dir, cfg["db"]))
         menu_entry = entries[cfg["menu"]]
-        roster = er_roster(
-            data[menu_entry.offset : menu_entry.offset + menu_entry.size]
-        )
+        menu = data[menu_entry.offset : menu_entry.offset + menu_entry.size]
+        roster = er_roster(menu)
         for i in cfg["slots"]:
             if i >= len(entries):
                 continue
             active, name, level = roster[i] if i < len(roster) else (True, None, None)
             if not active:
                 continue
-            slot = cfg["decrypt"](
-                data[entries[i].offset : entries[i].offset + entries[i].size]
-            )
-            if slot is None:
-                continue
-            ch = er_parse(slot, iddb, name, level)
+            # The whole entry, checksum included: every ER offset counts from there.
+            # Stripping it (as decrypt_none does) started the GaItem walk 16 bytes late.
+            slot = data[entries[i].offset : entries[i].offset + entries[i].size]
+            ch = er_parse(slot, iddb, name, level, progress)
             if ch is not None:
-                attach_defeated_bosses(ch, base_dir)
-                attach_progress_totals(ch, base_dir)
+                ch["play_time"] = er_playtime(menu, i)
+                # Boss defeat flags are exact; inference from Remembrances is only
+                # the fallback for a slot whose layout did not validate.
+                if "boss_total" not in ch:
+                    attach_defeated_bosses(ch, base_dir)
+                    attach_progress_totals(ch, base_dir)
                 characters.append((i, ch))
         return SaveData(game, cfg, version, patch, characters, owner, folder)
 
@@ -682,17 +691,13 @@ def parse_save(data, base_dir):
     return SaveData(game, cfg, version, patch, characters, owner, folder)
 
 
-## @brief Elden Ring's item-coverage caveat. ER is the one game whose item list is
-#  deliberately partial, so the document says so where the list is.
+## @brief What an Elden Ring export does and does not claim.
 ER_NOTE = (
-    "_Elden Ring identity, attributes, and runes are read directly; the "
-    "**item list is partial**. Owned items come from the GaItem array, "
-    "which holds weapons, armour and Ashes of War — each named against "
-    "its own type table (so no cross-type mis-naming) and reinforced/"
-    "affinity weapons resolve to the base weapon (the upgrade level "
-    "itself is not read). Talismans, spells and consumable goods live in "
-    "a separate held-inventory that shifts between patches and is not "
-    "parsed, so they are not listed. What is listed is really owned._"
+    "_Elden Ring items, counts, equipment and progress are read from each slot's own "
+    "sections and event flags, and named from the game's item tables and published "
+    "flag lists. An item or flag those lists do not name is left out or counted, "
+    "never guessed. The last-rested Site of Grace, gestures and NPC questlines are "
+    "not read._"
 )
 
 

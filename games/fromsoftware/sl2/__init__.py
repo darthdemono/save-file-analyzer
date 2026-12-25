@@ -18,23 +18,23 @@ Everything below is imported for its side effect of being re-exported: the CLI, 
 parity harnesses and the scratch tools all reach in through this one name.
 """
 
+from .bnd4 import Bnd4Entry, checksum_ok, parse_bnd4
 from .convert import (
     GAMES,
     REPO_URL,
     SaveData,
     convert,
+    disclaimer_for,
+    er_game_patch,
+    footer_for,
     parse_save,
     render_markdown,
-    footer_for,
-    disclaimer_for,
     save_format_version,
-    er_game_patch,
 )
-from .jsonout import SCHEMA_URL, SCHEMA_VERSION, build_json, parse_meta
-from .render import md_for_character
-from .bnd4 import parse_bnd4, checksum_ok, Bnd4Entry
 from .detect import detect_game
-from .reader import read_uint, u8, u16, u32, u64, read_utf16, is_valid_name
+from .jsonout import SCHEMA_URL, SCHEMA_VERSION, build_json, parse_meta
+from .reader import is_valid_name, read_uint, read_utf16, u8, u16, u32, u64
+from .render import md_for_character
 
 __all__ = [
     "GAMES",

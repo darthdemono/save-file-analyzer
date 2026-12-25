@@ -176,7 +176,7 @@ function leftColumn(slot, ch) {
           "Spendable at a Sculptor's Idol. Points already spent are not stored, so this is what is banked, not what has been earned.",
       }),
     );
-  if (ch.soul_memory != null) rows.push(statRow("mem", "Soul Memory", ch.soul_memory));
+  if (ch.soul_memory != null) rows.push(statRow("mem", ch.game === "er" ? "Total Runes Earned" : "Soul Memory", ch.soul_memory));
   if (ch.humanity != null) rows.push(statRow("hp", "Humanity", ch.humanity));
   // Max HP/FP live in the DS2 derived panel for DS2; every other game shows them here.
   if (!DS2_GAMES.has(ch.game)) {
@@ -367,6 +367,12 @@ function characterPanel(ch) {
   const rows = [];
   if (ch.klass) rows.push(statRow(null, "Class", ch.klass));
   if (ch.covenant) rows.push(statRow(null, "Covenant", ch.covenant));
+  if (ch.location) rows.push(statRow(null, "Current Area", ch.location));
+  if (ch.flasks)
+    rows.push(statRow(null, "Flask Charges", `${ch.flasks.crimson} Crimson, ${ch.flasks.cerulean} Cerulean`));
+  if (ch.weapon_level != null) rows.push(statRow(null, "Highest Weapon Upgrade", `+${ch.weapon_level}`));
+  if (ch.great_rune_active != null)
+    rows.push(statRow(null, "Great Rune Active", ch.great_rune_active ? "Yes" : "No"));
   if (ch.gender) rows.push(statRow(null, "Sex", ch.gender));
   if (ch.ng_plus != null)
     rows.push(
@@ -533,10 +539,17 @@ function characterCard(slot, ch, bonfireTotal) {
     const total = ch.bonfire_areas.reduce((s, [, , , t]) => s + t, 0) || bonfireTotal;
     // Sekiro has no bonfires. Calling its idols one is the same kind of wrong as
     // printing a soul level for a game that has none.
-    const what = ch.game === "sdt" ? "Sculptor's Idols Lit" : "Bonfires Discovered";
+    const what =
+      ch.game === "sdt"
+        ? "Sculptor's Idols Lit"
+        : ch.game === "er"
+          ? "Sites of Grace Discovered"
+          : "Bonfires Discovered";
     const count = total > 0 && lit <= total ? `${lit} of ${total}` : `${lit}`;
     const note =
-      ch.game === "dsr" || ch.game === "ptde"
+      ch.game === "er"
+        ? "Each Site of Grace's own event flag, by area."
+        : ch.game === "dsr" || ch.game === "ptde"
         ? "Each bonfire's own record, with how far it is kindled. A floor on how far you got."
         : DS2_GAMES.has(ch.game)
           ? "Every bonfire the save records as discovered, by area. A floor on how far you got."
@@ -568,7 +581,10 @@ function characterCard(slot, ch, bonfireTotal) {
       section(`World State (${got} of ${total} tracked)`, [
         el("p", {
           class: "hint",
-          text: "One-off world events — the bells, the Lordvessel, shortcut doors and levers, fog gates, NPCs and the covenant joined. Each is exact; only the flags that have been named are counted.",
+          text:
+            ch.game === "er"
+              ? "Each unlock's own event flag — exact for the flags the published list names."
+              : "One-off world events — the bells, the Lordvessel, shortcut doors and levers, fog gates, NPCs and the covenant joined. Each is exact; only the flags that have been named are counted.",
         }),
         progressBar(got, total, `${got} of ${total} world flags set`),
         el(
@@ -795,8 +811,10 @@ function characterCard(slot, ch, bonfireTotal) {
     eqArmor = ch.equipped_armor || {},
     eqRings = ch.equipped_rings || [],
     eqAmmo = ch.equipped_ammo || [],
-    eqItems = ch.equipped_items || [];
+    eqItems = ch.equipped_items || [],
+    eqSpells = ch.equipped_spells || [];
   if (
+    eqSpells.length ||
     eqItems.length ||
     Object.keys(eqWeapons).length ||
     Object.keys(eqArmor).length ||
@@ -814,7 +832,11 @@ function characterCard(slot, ch, bonfireTotal) {
       // One line per ring once the effect table is loaded, so what it does sits beside
       // it; otherwise the plain comma list as before.
       const eff = Object.fromEntries(ch.ring_effects || []);
-      if (Object.keys(eff).length) {
+      if (ch.game === "er") {
+        list.append(
+          el("li", null, el("span", { class: "slot", text: "Talismans: " }), eqRings.join(", ")),
+        );
+      } else if (Object.keys(eff).length) {
         for (const n of eqRings) {
           list.append(
             el(
@@ -837,6 +859,21 @@ function characterCard(slot, ch, bonfireTotal) {
     if (eqItems.length) {
       list.append(
         el("li", null, el("span", { class: "slot", text: "Item slots: " }), eqItems.join(", ")),
+      );
+    }
+    if (eqSpells.length) {
+      list.append(
+        el("li", null, el("span", { class: "slot", text: "Spells: " }), eqSpells.join(", ")),
+      );
+    }
+    if ((ch.physick || []).length) {
+      list.append(
+        el(
+          "li",
+          null,
+          el("span", { class: "slot", text: "Wondrous Physick: " }),
+          ch.physick.join(", "),
+        ),
       );
     }
     card.append(

@@ -263,18 +263,19 @@ async function loadDs3(getJSON) {
 }
 
 async function loadEr(getJSON) {
-  const [items, bossSouls] = await Promise.all([
+  const [items, bossSouls, progress] = await Promise.all([
     jgetAll(
       getJSON,
       ER_FILES.map((c) => `db_er/${c}.json`),
     ),
     jget(getJSON, "db_er/boss_souls.json"),
+    jget(getJSON, "db_er/progress.json"),
   ]);
   const table = {};
   ER_FILES.forEach((cat, i) => {
     if (items[i]) table[cat] = toMap16(items[i]);
   });
-  return { items: table, bossSouls: bossSouls || {} };
+  return { items: table, bossSouls: bossSouls || {}, progress };
 }
 
 /** Decimal id-keyed {id: name} → Map(number → name). Sekiro's scheme, the simplest. */
@@ -441,7 +442,11 @@ export function dbPathsFor(family) {
     ];
   }
   if (family === "er") {
-    return [...ER_FILES.map((c) => `db_er/${c}.json`), "db_er/boss_souls.json"];
+    return [
+      ...ER_FILES.map((c) => `db_er/${c}.json`),
+      "db_er/boss_souls.json",
+      "db_er/progress.json",
+    ];
   }
   return [
     ...SDT_FILES.map((c) => `db_sdt/${c}.json`),

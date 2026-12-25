@@ -30,6 +30,8 @@ import {
 export const REPO_URL = "https://github.com/darthdemono/save-file-analyzer";
 // DS1 reads each bonfire's own record (so it knows the kindle level and can list a
 // discovered-but-unlit one); DS3 only has per-area flag bits. See sl2_to_md.py.
+const ER_GRACE_NOTE = "each Site of Grace's own event flag, by area";
+const ER_WORLD_NOTE = "each unlock's own event flag — exact for the flags the published list names";
 const DS1_BONFIRE_NOTE = "each bonfire's own record, with how far it is kindled — a floor";
 const DS3_BONFIRE_NOTE = "bonfires lit, inferred from each area's flag bits — a floor";
 // DS2 reads the world block's own discovered-bonfire array, so it names every one it
@@ -77,11 +79,11 @@ const HOW = {
   ptde: "this original edition does not encrypt its save at all, so there is nothing to unlock. It stores a character the same way Remastered does but without that version's marker, so the tool finds the character by locating the name text and reads the level, stats, souls, and inventory that sit at known distances around it",
   ds3: "the save is locked with AES-128 encryption, key shipped in the game, so the tool unlocks it first. The stats do not sit at a fixed position, and that position moves between game patches, so instead of trusting a location the tool searches for the stat block by its content: it looks for the run of nine numbers that, added together, equal the character's stored level — a rule the game itself follows, which makes a wrong match almost impossible. Items are found by scanning the slot for known IDs and matched to names",
   sdt: "the save is not encrypted and, unlike every other game here, its fields do not move between patches — so play time, journey (New Game+) count, Attack Power and Sen are read straight from fixed positions. The item lists are read the same way: each entry stores a type code beside its item ID, so a piece of armour can never be named as a weapon, and a prosthetic tool's upgrade tier is its own ID (there is no '+N' to work out). Sekiro has no character name and no attributes to level, so neither appears; Attack Power doubles as a count of the Memories already spent, which is how bosses whose token is long gone are still counted",
-  er: "the save is not encrypted, so the tool reads it directly. Like Dark Souls III, the stats are found by content rather than a fixed spot — the tool looks for the eight numbers that add up to the character's level — which matters more here because that stat block sits in a different place for every character. Every item the character owns is read from the game's item array and matched to its real name",
+  er: "the save is not encrypted, so the tool reads it directly. Like Dark Souls III, the stats are found by content rather than a fixed spot — the tool looks for the eight numbers that add up to the character's level — which matters more here because that stat block sits in a different place for every character. The slot is then walked section by section, which gives the held inventory and storage with their counts, the equipped gear, and the event flags the game keeps for Sites of Grace, bosses and unlocks",
 };
 
 const ER_NOTE =
-  "_Elden Ring identity, attributes, and runes are read directly; the **item list is partial**. Owned items come from the GaItem array, which holds weapons, armour and Ashes of War — each named against its own type table (so no cross-type mis-naming) and reinforced/affinity weapons resolve to the base weapon (the upgrade level itself is not read). Talismans, spells and consumable goods live in a separate held-inventory that shifts between patches and is not parsed, so they are not listed. What is listed is really owned._";
+  "_Elden Ring items, counts, equipment and progress are read from each slot's own sections and event flags, and named from the game's item tables and published flag lists. An item or flag those lists do not name is left out or counted, never guessed. The last-rested Site of Grace, gestures and NPC questlines are not read._";
 
 // The Lords-of-Cinder line: how many of the four are on the throne, which ones the
 // mapped flags name, and the counts behind the number. See lords_line in sl2_to_md.py.
@@ -120,10 +122,19 @@ export function mdCharacter(ch, slot) {
   if (ch.level != null) L.push(`- **${ch.game === "er" ? "Level" : "Soul Level"}:** ${ch.level}`);
   if (ch.klass) L.push(`- **Class:** ${ch.klass}`);
   if (ch.covenant) L.push(`- **Covenant:** ${ch.covenant}`);
+  if (ch.location) L.push(`- **Current Area:** ${ch.location}`);
   if (ch.gender) L.push(`- **Sex:** ${ch.gender}`);
   if (ch.ng_plus != null)
     L.push(`- **Playthrough:** ${ch.ng_plus === 0 ? "New Game" : `New Game +${ch.ng_plus}`}`);
-  if (ch.soul_memory != null)
+  if (ch.game === "er") {
+    if (ch.soul_memory != null) L.push(`- **Total Runes Earned:** ${fmt(ch.soul_memory)}`);
+    if (ch.flasks)
+      L.push(`- **Flask Charges:** ${ch.flasks.crimson} Crimson, ${ch.flasks.cerulean} Cerulean`);
+    if (ch.weapon_level != null)
+      L.push(`- **Highest Weapon Upgrade (matchmaking):** +${ch.weapon_level}`);
+    if (ch.great_rune_active != null)
+      L.push(`- **Great Rune Active:** ${ch.great_rune_active ? "Yes" : "No"}`);
+  } else if (ch.soul_memory != null)
     L.push(
       `- **Soul Memory:** ${fmt(ch.soul_memory)}  _(total souls earned — main progress metric)_`,
     );
@@ -310,7 +321,9 @@ export function mdCharacter(ch, slot) {
     const n = ch.bonfire_areas.filter(([, c]) => c).length,
       areas = ch.bonfire_areas.length;
     const bfNote =
-      ch.game === "dsr" || ch.game === "ptde"
+      ch.game === "er"
+        ? ER_GRACE_NOTE
+        : ch.game === "dsr" || ch.game === "ptde"
         ? DS1_BONFIRE_NOTE
         : DS2_GAMES.has(ch.game)
           ? DS2_BONFIRE_NOTE
@@ -319,7 +332,12 @@ export function mdCharacter(ch, slot) {
             : DS3_BONFIRE_NOTE;
     // Sekiro has no bonfires; calling its idols one would be the same kind of wrong as
     // printing a soul level for a game that has none.
-    const bfHead = ch.game === "sdt" ? "Sculptor's Idols Lit" : "Bonfires Discovered";
+    const bfHead =
+      ch.game === "sdt"
+        ? "Sculptor's Idols Lit"
+        : ch.game === "er"
+          ? "Sites of Grace Discovered"
+          : "Bonfires Discovered";
     L.push(
       `### ${bfHead} (${lit} of ${total}, in ${n} of ${areas} areas)  _(${bfNote})_`,
       "",
@@ -351,7 +369,7 @@ export function mdCharacter(ch, slot) {
     const got = ch.world_flags.reduce((s2, [, c]) => s2 + c, 0);
     const total = ch.world_flags.reduce((s2, [, , , t]) => s2 + t, 0);
     L.push(
-      `### World State (${got} of ${total} tracked)  _(${DS1_WORLD_NOTE})_`,
+      `### World State (${got} of ${total} tracked)  _(${ch.game === "er" ? ER_WORLD_NOTE : DS1_WORLD_NOTE})_`,
       "",
       ...ch.world_flags.map(([cat, c, names, tot, missing]) => {
         let row = `- ${cat}: ${c}/${tot}`;
@@ -475,7 +493,7 @@ export function mdCharacter(ch, slot) {
   if (ch.bosses && Object.keys(ch.bosses).length) {
     const found = Object.keys(ch.bosses).length;
     L.push(
-      `### Bosses Defeated (${ch.boss_total ? `${found} of ${ch.boss_total} tracked` : found})  _(a floor — from defeat flags, held boss souls, progression, and NG+ clears; a boss whose soul was consumed and isn't gated may still be missing)_`,
+      `### Bosses Defeated (${ch.boss_total ? `${found} of ${ch.boss_total} tracked` : found})  _(${ch.game === "er" && ch.boss_total !== undefined ? "each boss's own defeat flag, so it reads the current journey" : "a floor — from defeat flags, held boss souls, progression, and NG+ clears; a boss whose soul was consumed and isn't gated may still be missing"})_`,
       "",
     );
     for (const [boss, srcs] of Object.entries(ch.bosses))
@@ -502,8 +520,10 @@ export function mdCharacter(ch, slot) {
     armor = ch.equipped_armor || {},
     rings = ch.equipped_rings || [],
     ammo = ch.equipped_ammo || [],
-    items = ch.equipped_items || [];
+    items = ch.equipped_items || [],
+    spells = ch.equipped_spells || [];
   if (
+    spells.length ||
     Object.keys(weapons).length ||
     Object.keys(armor).length ||
     rings.length ||
@@ -513,7 +533,9 @@ export function mdCharacter(ch, slot) {
     L.push("### Equipped  _(worn gear read from the equip slots)_", "");
     for (const [slot, name] of Object.entries(weapons)) L.push(`- **${slot}:** ${name}`);
     for (const [slot, name] of Object.entries(armor)) L.push(`- **${slot}:** ${name}`);
-    if (rings.length) {
+    if (rings.length && ch.game === "er") {
+      L.push(`- **Talismans:** ${rings.join(", ")}`);
+    } else if (rings.length) {
       // With the effect table loaded each ring gets its own line and what it does;
       // without it the old one-line list is still the fallback.
       const eff = Object.fromEntries(ch.ring_effects || []);
@@ -526,6 +548,8 @@ export function mdCharacter(ch, slot) {
     }
     if (ammo.length) L.push(`- **Ammo:** ${ammo.join(", ")}`);
     if (items.length) L.push(`- **Item slots:** ${items.join(", ")}`);
+    if (spells.length) L.push(`- **Spells:** ${spells.join(", ")}`);
+    if ((ch.physick || []).length) L.push(`- **Wondrous Physick:** ${ch.physick.join(", ")}`);
     L.push("");
   }
 

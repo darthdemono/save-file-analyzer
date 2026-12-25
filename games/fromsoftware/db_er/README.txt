@@ -20,12 +20,37 @@ ashes.json was the worst of it -- 239 rows carrying 120 distinct names, sixteen
 separate ids all reading "Ash of War: Lion's Claw" and seven reading "Ash of War:",
 a forward-fill over the 123 rows the game deliberately leaves blank.
 
-Used by er_parse: the owned-item set is walked from the GaItem array and each id is
-resolved here, scoped to the category its top nibble names.  A reinforced or affinity
-weapon resolves through its affinity row and carries the `+N`.  Per-item quantities
-are still not read, and the held inventory -- where talismans, spells and consumables
-live -- is still not walked, so those two tables load and are rarely consulted.
+Used by er_parse: each held, stored and equipped id is resolved here, scoped to the
+category its top nibble names.  A reinforced or affinity weapon resolves through its
+affinity row and carries the `+N`.
 
 Five ids are deliberately NOT reported: weapon 110000 (Unarmed) and armour
 10000/10100/10200/10300 (bare Head/Body/Arms/Legs).  They are what the game puts in an
 empty equipment slot, so they say nothing about what a character owns.
+
+progress.json is different: event flags (Sites of Grace, bosses, unlocks), map region and
+area names, and the game's flag block index.  It is built by tools/gen_er_progress.py from
+zebbedaja/er-save-parser (MIT, notice below), ClayAmore/ER-Save-Lib (block index) and
+ClayAmore/ER-Save-Editor (Apache-2.0, region and boss location names).
+
+MIT License
+
+Copyright (c) 2026 Daniel Zsebedits
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
