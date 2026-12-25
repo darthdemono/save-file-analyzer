@@ -79,11 +79,20 @@ def read(path):
                            if r.get("State") == "Unlocked"), key=lambda a: a[1])
         scores = [(r.get("Leaderboard"), r.get("Score"), day(r.get("Score Date/Time"))) for r in rows(os.path.join(folder, "Scores.html"))
                   if r.get("Time span") == "All Time"]
+        locked = [(r.get("Name"), r.get("State"), int(r.get("Steps") or 0)) for r in rows(os.path.join(folder, "Achievements.html"))
+                  if r.get("State") != "Unlocked"]
+        xp = {r.get("Name"): r.get("Experience Points") for r in rows(os.path.join(folder, "Achievements.html"))}
+        levels = [(r.get("Date created") or "", r.get("New level")) for r in rows(os.path.join(folder, "Experience.html")) if r.get("New level")]
         saved = os.path.join(folder, "Saved Games")
+        info = []
+        for slot in sorted(os.listdir(saved)) if os.path.isdir(saved) else []:
+            meta = {r.get("Field"): r.get("Value") for r in rows(os.path.join(saved, slot, "Metadata.html"))}
+            info.append((slot, day(meta.get("Last modified on")), meta.get("Play time"), meta.get("Description"),
+                         meta.get("Progression score") if meta.get("Progression score") != "-1" else None))
         games.append({"name": name, "first": activity.get("Time First Played", ""), "last": activity.get("Time Last Played", ""),
                       "days": int(activity.get("Unique days played") or 0), "xp": int(activity.get("Experience points") or 0),
                       "achievements": unlocked, "scores": scores,
-                      "saves": sorted(os.listdir(saved)) if os.path.isdir(saved) else []})
+                      "saves": info, "locked": locked, "xp_each": xp, "levels": levels})
     if not games:
         raise SaveError("no games in this Play Games folder")
     account = os.path.abspath(root).split(os.sep + "Takeout" + os.sep)[0]
@@ -101,17 +110,24 @@ def md(m):
     L = [f"# {NAME}: {m['account']}", "", "## At a glance", ""]
     L += bullets([("Games", len(games)), ("Achievements unlocked", n(sum(len(g["achievements"]) for g in games))),
                   ("Experience points", n(sum(g["xp"] for g in games))), ("Games with a cloud save", sum(1 for g in games if g["saves"]))])
+    levels = sorted(x for g in games for x in g["levels"])
+    L += ["## Player levels reached", ""] + table(["Level", "Reached"], [(lv, day(stamp)) for stamp, lv in levels])
     L += ["## Games", ""] + overview(games)
     for g in sorted(games, key=lambda g: g["name"].lower()):
-        if not (g["achievements"] or g["scores"] or g["saves"]):
+        if not (g["achievements"] or g["scores"] or g["saves"] or any(s for _, _, s in g["locked"])):
             continue
         L += [f"## {g['name']}", ""]
         if g["saves"]:
-            L += ["Cloud saves: " + ", ".join(g["saves"]), ""]
+            L += table(["Cloud save", "Last modified", "Play time", "Description", "Progression score"], g["saves"])
         if g["scores"]:
             L += table(["Leaderboard", "Best score", "Set on"], g["scores"])
         if g["achievements"]:
-            L += table(["Achievement", "Unlocked"], [(name, day(stamp)) for name, stamp in g["achievements"]])
+            L += table(["Achievement", "Unlocked", "XP"], [(name, day(stamp), g["xp_each"].get(name)) for name, stamp in g["achievements"]])
+        started = [(name, steps) for name, _, steps in g["locked"] if steps]
+        if started:
+            L += table(["Locked achievement in progress", "Steps"], started)
+        if g["locked"]:
+            L += [f"Locked achievements listed by the export: {len(g['locked'])}.", ""]
     return L
 
 

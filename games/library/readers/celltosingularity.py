@@ -45,7 +45,9 @@ def read(path):
     for name, items, ranks in TREES:
         owned = save.get(items) or {}
         missions = [m for r in save.get(ranks) or [] for m in r.get("missions") or []]
-        trees.append({"name": name, "owned": sorted(k for k, i in owned.items() if i and i.get("owned")), "items": len(owned),
+        levels = [(i + 1, sum(1 for m in r.get("missions") or [] if m.get("complete")), len(r.get("missions") or []))
+                  for i, r in enumerate(save.get(ranks) or [])]
+        trees.append({"ranks": levels, "name": name, "owned": sorted(k for k, i in owned.items() if i and i.get("owned")), "items": len(owned),
                       "missions": sum(1 for m in missions if m.get("complete")), "of": len(missions)})
     on = lambda prefix: sorted(k[len(prefix):] for k, x in v.items() if k.startswith(prefix) and len(k) > len(prefix) and number(x))
     try:
@@ -61,7 +63,7 @@ def md(m):
     v = m["vars"]
     L = [f"# {NAME}", "", "## At a glance", ""]
     L += bullets([("Last played", m["played"]), ("Play time", duration(m["seconds"])), ("Save version", v.get("saveVersion")),
-                  ("Ascensions", m["ascensions"]), ("Prestige", big(v.get("prestige"))), ("Lifetime total", big(v.get("statTotal"))),
+                  ("Offline time", duration(int(number(v.get("offlineTime")) or 0))), ("Ascensions", m["ascensions"]), ("Prestige", big(v.get("prestige"))), ("Lifetime total", big(v.get("statTotal"))),
                   ("Lifetime ideas", big(v.get("statTotalIdeas"))), ("Upgrades bought", m["upgrades"]),
                   ("Milestones reached", len(m["milestones"])), ("Achievements", len(m["achievements"]))])
     L += ["## Trees", ""] + table(["Tree", "Nodes owned", "Missions done"],
@@ -73,6 +75,14 @@ def md(m):
         if t["owned"]:
             L += [f"## Owned: {t['name']}", "", "<details>", f"<summary>{len(t['owned'])} nodes</summary>", "",
                   ", ".join(map(words, t["owned"])), "", "</details>", ""]
+    for t in m["trees"]:
+        done = [(i, d, of) for i, d, of in t["ranks"] if d]
+        if done and len(t["ranks"]) > 1:
+            L += [f"## Mission ranks: {t['name']}", ""] + table(["Rank", "Done", "Missions"], done)
+    counters = [(k, big(x)) for k, x in sorted(v.items()) if k.startswith("a_") and number(x)]
+    if counters:
+        L += ["## Upgrade entries", "", "Every non-zero a_ entry, under the save's own names.", "", "<details>",
+              f"<summary>{len(counters)} entries</summary>", "", *table(["Entry", "Value"], counters), "</details>", ""]
     banks = [(k, big(x)) for k, x in sorted(v.items()) if re.match(r"(beyond_)?bank", k) and number(x)]
     if banks:
         L += ["## Balances", "", "Under the save's own names; which currency each one is has not been checked.", ""]

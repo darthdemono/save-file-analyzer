@@ -19,7 +19,9 @@ def read(path):
         raise SaveError("not a CS2 convar file")
     keys = os.path.join(os.path.dirname(str(path)), "cs2_user_keys.vcfg")
     binds = PAIR.findall(blob(keys).decode("utf-8", "replace")) if os.path.isfile(keys) else []
-    return {"convars": convars, "binds": binds}
+    local = os.path.join(os.path.dirname(str(path)), "..", "local", "cfg", "cs2_machine_convars.vcfg")
+    machine = PAIR.findall(blob(local).decode("utf-8", "replace")) if os.path.isfile(local) else []
+    return {"convars": convars, "binds": binds, "machine": machine}
 
 
 def md(m):
@@ -35,6 +37,7 @@ def md(m):
         done.update(k for k, _ in rows)
         L += [f"## {title}", ""] + table(["Setting", "Value"], rows)
     L += ["## Other settings", ""] + table(["Setting", "Value"], [(k, v) for k, v in sorted(c.items()) if k not in done])
+    L += ["## This computer's settings", ""] + table(["Setting", "Value"], sorted(m["machine"]))
     L += ["## Key bindings", ""] + table(["Key", "Action"], m["binds"])
     return L
 

@@ -2,7 +2,7 @@
 
 The owner is the account that appears in the most replays of the same folder. Other players are
 listed by champion only; their names and account IDs are left out on purpose."""
-import collections, functools, glob, json, os
+import collections, functools, glob, json, os, re
 
 from lib.common import SaveError, base, bullets, chart, duration, find as search, mtime, n, table, when
 
@@ -17,13 +17,19 @@ MULTI = (("Double kills", "DOUBLE_KILLS"), ("Triple kills", "TRIPLE_KILLS"), ("Q
 DETAIL = {
     "Fighting": (("Largest killing spree", "LARGEST_KILLING_SPREE"), ("Largest multi kill", "LARGEST_MULTI_KILL"), *MULTI,
                  ("Longest time alive (s)", "LONGEST_TIME_SPENT_LIVING"), ("Time spent dead (s)", "TOTAL_TIME_SPENT_DEAD"),
-                 ("Time controlling others (s)", "TIME_CCING_OTHERS"), ("Largest critical strike", "LARGEST_CRITICAL_STRIKE")),
+                 ("Time controlling others (s)", "TIME_CCING_OTHERS"), ("Largest critical strike", "LARGEST_CRITICAL_STRIKE"), ("Largest attack damage", "LARGEST_ATTACK_DAMAGE"),
+                 ("Largest ability damage", "LARGEST_ABILITY_DAMAGE"), ("Killing sprees", "KILLING_SPREES"), ("Unreal kills", "UNREAL_KILLS"),
+                 ("Crowd control dealt (s)", "TOTAL_TIME_CROWD_CONTROL_DEALT"), ("Crowd control on champions (s)", "TOTAL_TIME_CROWD_CONTROL_DEALT_TO_CHAMPIONS"),
+                 ("Last takedown at (s)", "LAST_TAKEDOWN_TIME"), ("Time played (s)", "TIME_PLAYED"), ("Time disconnected (s)", "TIME_SPENT_DISCONNECTED")),
     "Damage": (("To champions", "TOTAL_DAMAGE_DEALT_TO_CHAMPIONS"), ("Physical to champions", "PHYSICAL_DAMAGE_DEALT_TO_CHAMPIONS"),
                ("Magic to champions", "MAGIC_DAMAGE_DEALT_TO_CHAMPIONS"), ("True to champions", "TRUE_DAMAGE_DEALT_TO_CHAMPIONS"),
                ("All damage dealt", "TOTAL_DAMAGE_DEALT"), ("To objectives", "TOTAL_DAMAGE_DEALT_TO_OBJECTIVES"),
                ("To turrets", "TOTAL_DAMAGE_DEALT_TO_TURRETS"), ("Taken", "TOTAL_DAMAGE_TAKEN"),
                ("Self mitigated", "TOTAL_DAMAGE_SELF_MITIGATED"), ("Healed", "TOTAL_HEAL"),
-               ("Healed on team mates", "TOTAL_HEAL_ON_TEAMMATES"), ("Shielded on team mates", "TOTAL_DAMAGE_SHIELDED_ON_TEAMMATES")),
+               ("Healed on team mates", "TOTAL_HEAL_ON_TEAMMATES"), ("Shielded on team mates", "TOTAL_DAMAGE_SHIELDED_ON_TEAMMATES"), ("Units healed", "TOTAL_UNITS_HEALED"),
+               ("All physical dealt", "PHYSICAL_DAMAGE_DEALT_PLAYER"), ("All magic dealt", "MAGIC_DAMAGE_DEALT_PLAYER"), ("All true dealt", "TRUE_DAMAGE_DEALT_PLAYER"),
+               ("Physical taken", "PHYSICAL_DAMAGE_TAKEN"), ("Magic taken", "MAGIC_DAMAGE_TAKEN"), ("True taken", "TRUE_DAMAGE_TAKEN"),
+               ("To buildings", "TOTAL_DAMAGE_DEALT_TO_BUILDINGS"), ("To epic monsters", "TOTAL_DAMAGE_DEALT_TO_EPIC_MONSTERS")),
     "Farm and gold": (("Lane minions", "MINIONS_KILLED"), ("Jungle monsters", "NEUTRAL_MINIONS_KILLED"),
                       ("In own jungle", "NEUTRAL_MINIONS_KILLED_YOUR_JUNGLE"), ("In enemy jungle", "NEUTRAL_MINIONS_KILLED_ENEMY_JUNGLE"),
                       ("Gold earned", "GOLD_EARNED"), ("Gold spent", "GOLD_SPENT"), ("Items bought", "ITEMS_PURCHASED"),
@@ -32,7 +38,10 @@ DETAIL = {
                               ("Control wards bought", "VISION_WARDS_BOUGHT_IN_GAME"), ("Turrets taken part in", "TURRET_TAKEDOWNS"),
                               ("Turrets destroyed", "TURRETS_KILLED"), ("Inhibitors", "BARRACKS_TAKEDOWNS"), ("Dragons", "DRAGON_KILLS"),
                               ("Rift Heralds", "RIFT_HERALD_KILLS"), ("Void grubs", "HORDE_KILLS"), ("Barons", "BARON_KILLS"),
-                              ("Objectives stolen", "OBJECTIVES_STOLEN")),
+                              ("Objectives stolen", "OBJECTIVES_STOLEN"), ("Objective steal assists", "OBJECTIVES_STOLEN_ASSISTS"), ("Atakhan", "ATAKHAN_KILLS"),
+                              ("Inhibitors destroyed", "BARRACKS_KILLED"), ("Nexus taken part in", "HQ_TAKEDOWNS"), ("Detector wards placed", "WARD_PLACED_DETECTOR")),
+    "Conduct": (("Muted everyone", "MUTED_ALL"), ("Players muted", "PLAYERS_I_MUTED"), ("Players who muted you", "PLAYERS_THAT_MUTED_ME"),
+                ("Marked away", "WAS_AFK"), ("Marked as leaver", "WAS_LEAVER")),
 }
 
 
@@ -180,6 +189,8 @@ def md(m):
         L += ["## Casts", ""] + table(["Key", "Times"], casts)
         pings = [(k.removesuffix("_PINGS").replace("_", " ").capitalize(), num(p, k)) for k in sorted(p) if k.endswith("_PINGS")]
         L += ["## Pings", ""] + table(["Ping", "Times"], [r for r in pings if r[1]])
+        missions = [(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", k.removeprefix("Missions_")), num(p, k)) for k in sorted(p) if k.startswith("Missions_")]
+        L += ["## Mission counters", "", "The replay's own names.", ""] + table(["Counter", "Value"], [r for r in missions if r[1]])
     else:
         L += bullets(top)
         L += ["Which of the ten players is yours cannot be told from a single replay, so only the scoreboard is shown.", ""]

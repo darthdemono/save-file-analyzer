@@ -32,17 +32,26 @@ def md(m):
     L = [f"# {NAME}", "", "## At a glance", ""]
     L += bullets([("Installed", when(user.get("InstallDate"))), ("Last played", when(settings.get("LastGamePlayed"))),
                   ("Games played", settings.get("NumOfGamePlayed")), ("Coins", shop.get("TotalCurrentCoins")),
-                  ("Stages unlocked", sum(1 for s in stages if s.get("StageUnlocked"))), ("Stars", sum(s.get("StageStarsAcquired") or 0 for s in stages))])
-    L += ["## Stages", ""] + table(["Stage", "Unlocked", "Stars", "Highest score", "Best days"],
-                                   [(s.get("StageNumber"), "yes" if s.get("StageUnlocked") else "no", s.get("StageStarsAcquired"),
-                                     n(s.get("StageHighestScore") or 0), s.get("StageBestDays")) for s in stages])
+                  ("Stages unlocked", sum(1 for s in stages if s.get("StageUnlocked"))), ("Stars", sum(s.get("StageStarsAcquired") or 0 for s in stages)),
+                  ("Coins earned in total", shop.get("TotalCoins")), ("Items bought", len(shop.get("AllBought") or [])),
+                  ("Last game started", when(settings.get("LastGameStarted"))), ("Language", settings.get("Langage")),
+                  ("Music / sound", " / ".join("on" if settings.get(k) else "off" for k in ("MusicOn", "SoundOn")))])
+    L += ["## Stages", ""] + table(["Stage", "Unlocked", "Stars", "Stars required", "Highest score", "Best days", "Finished on difficulty"],
+                                   [(s.get("StageNumber"), "yes" if s.get("StageUnlocked") else "no", s.get("StageStarsAcquired"), s.get("StageStarsRequired"),
+                                     n(s.get("StageHighestScore") or 0), s.get("StageBestDays"), s.get("StageFinishDifficulty") or None) for s in stages])
     if now.get("IsLoad"):
         L += ["## Case in progress", ""]
         L += bullets([("Bio points", now.get("BioPoints")), ("Cure progress", round(now.get("Cure_Total") or 0, 2)),
-                      ("Expected cure days", now.get("Cure_ExpectedCureDays"))])
+                      ("Expected cure days", now.get("Cure_ExpectedCureDays")), ("Stage", now.get("StageLevelNumber")),
+                      ("Difficulty", now.get("Difficulty")), ("Patient", now.get("VictimName")),
+                      ("Game clock", now.get("CurrentTime")), ("Score", now.get("Score")), ("Finished", "yes" if now.get("IsFinish") else "no"),
+                      ("Emergency room used", "yes" if now.get("EmergencyRoomActivated") else "no")])
         health = [(k[7:], round(v, 1)) for k, v in now.items() if k.startswith("Health_")]
         L += table(["Body system", "Health"], health)
-        L += table(["Condition"], [[c.get("Id")] for c in now.get("HasConditions") or []])
+        for title, key in (("Condition", "HasConditions"), ("Past condition", "HadConditions"), ("Booster", "Boosters")):
+            if now.get(key):
+                L += table([title, "Ticks"], [(c.get("Id"), c.get("TickCount")) if isinstance(c, dict) else (c, None) for c in now[key]])
+        L += table(["Event that happened", "At game clock"], [(e.get("Id"), e.get("CurrentTime")) for e in now.get("GameEvents") or [] if e.get("Executed")])
     return L
 
 

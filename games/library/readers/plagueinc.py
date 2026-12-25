@@ -44,7 +44,7 @@ def md(m):
                   ("Custom scenario time stamp", datetime.fromtimestamp(stamp).strftime("%d-%m-%Y") if stamp else None)])
     runs = sorted((words(k[9:]), v) for k, v in m.items() if k.startswith("speedrun_"))
     L += ["## Speed runs", "", "The save's own figure for each disease.", ""] + table(["Disease", "Value"], runs)
-    other = sorted((words(k), v) for k, v in m.items() if not k.startswith(("enabled_", "speedrun_", "nosync", "sound", "music")))
+    other = sorted((words(k), v) for k, v in {k.replace("-", "_"): v for k, v in m.items()}.items() if not k.startswith(("enabled_", "speedrun_", "nosync", "sound", "music")))
     L += ["## Other entries", ""] + table(["Entry", "Value"], other)
     if on:
         L += ["## Modifiers on", "", ", ".join(on), ""]
