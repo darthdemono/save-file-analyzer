@@ -2,7 +2,7 @@
 db/frostpunk_names.json, built from your own install by tools/frostpunk_names.py. Without it, ids are shown."""
 import os
 
-from lib import frostpunk_save, liquid
+from lib import frostpunk_entities, frostpunk_save, liquid
 from lib.common import SaveError, blob, bullets, table
 from lib.frostpunk_names import name, num, pairs
 
@@ -23,7 +23,7 @@ def read(path):
         raise SaveError("not a Frostpunk save")
     meta = liquid.Archive(streams[0]).root()
     _, systems, _ = liquid.scene(streams[1])
-    return {"file": os.path.basename(path), **frostpunk_save.extract(meta, systems)}
+    return {"file": os.path.basename(path), **frostpunk_save.extract(meta, systems), **frostpunk_entities.extract(streams[1])}
 
 
 def profile_md(m):
@@ -83,6 +83,18 @@ def city_md(m):
     return L + ["## Expedition sites", ""] + table(["State", "Sites"], m["expeditions"]) + table(["State", "Site"], m["sites"])
 
 
+def entities_md(m):
+    L = [f"## Buildings in the city ({len(m['buildings'])})", "",
+         "x and z are map units. Residents and workers are the citizens assigned to the building.", ""]
+    L += table(["Building", "State", "Switched off", "x", "z", "Residents", "Workers", "Extracts"], m["buildings"])
+    heads = ["Name", "Sex", "Class", "Home", "Workplace", "Last meal", "Discontent", "Spouse", "Children", "Labels", "x", "z"]
+    L += [f"## People and automatons ({len(m['people'])})", ""] + table(["Kind", "Count"], m["counts"])
+    L += ["", "Children counts relatives recorded as the person's children; "
+          "labels are the game's internal names. Absent citizens belong to the city but are not in it.", ""] + table(heads, m["people"])
+    L += [f"## People lost ({len(m['lost'])})", ""] + table(["Day", "Name", "Sex", "Class", "Cause"], m["lost"])
+    return L
+
+
 def md(m):
     if m.get("profile"):
         return profile_md(m)
@@ -95,9 +107,9 @@ def md(m):
                   ("Ironman", "yes" if m["ironman"] else "no")])
     L += ["## Difficulty", ""] + table(["Setting", "Level"], m["difficulty"])
     L += ["## Heat and society meters", ""] + bullets(m["heat"]) + table(["Meter", "Value", "Enabled"], m["meters"])
-    L += people_md(m) + economy_md(m) + city_md(m)
-    return L + ["## Not decoded", "", f"All {m['systems']} game systems are read. The building list, individual citizens, map "
-                "positions, the snow layer and the city timelapse are not turned into tables.", ""]
+    L += people_md(m) + economy_md(m) + city_md(m) + entities_md(m)
+    return L + ["## Not decoded", "", f"All {m['systems']} game systems and {m['entities']} scene entities are read. Props, "
+                "resource piles, the street grid, the snow layer and the city timelapse are not turned into tables.", ""]
 
 
 def latest(files):
