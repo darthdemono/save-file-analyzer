@@ -163,7 +163,7 @@ def latest(files):
         base = os.path.basename(f)
         if "savegame_" in base or "GameTelemetry" in base:
             newest[base] = f
-    return list(newest.values())
+    return sorted(newest.values(), key=lambda f: "savegame_" not in os.path.basename(f))  # the world first
 
 
 def row(m):
