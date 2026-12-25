@@ -471,7 +471,8 @@
     "list",
     "journalEntries",
     "journalRead",
-    "unreadQuests"
+    "unreadQuests",
+    "journal"
    ],
    "additionalProperties": false,
    "properties": {
@@ -508,7 +509,8 @@
        "phases",
        "phasesDone",
        "phase",
-       "hint"
+       "hint",
+       "steps"
       ],
       "additionalProperties": false,
       "properties": {
@@ -549,6 +551,29 @@
          "string",
          "null"
         ]
+       },
+       "steps": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "name",
+          "state"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "state": {
+           "enum": [
+            "done",
+            "failed",
+            "open"
+           ]
+          }
+         }
+        }
        }
       }
      }
@@ -566,6 +591,40 @@
        "string",
        "null"
       ]
+     }
+    },
+    "journal": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "day",
+       "time",
+       "category",
+       "entry",
+       "read"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "day": {
+        "type": "integer"
+       },
+       "time": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "category": {
+        "type": "string"
+       },
+       "entry": {
+        "type": "string"
+       },
+       "read": {
+        "type": "boolean"
+       }
+      }
      }
     }
    }
@@ -601,7 +660,43 @@
      "type": "integer"
     },
     "stores": {
-     "type": "integer"
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "tag",
+       "storage",
+       "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "tag": {
+        "type": "string"
+       },
+       "storage": {
+        "type": "boolean"
+       },
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "name",
+          "count"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "count": {
+           "type": "integer"
+          }
+         }
+        }
+       }
+      }
+     }
     }
    }
   },
@@ -609,7 +704,7 @@
    "type": "object",
    "required": [
     "total",
-    "questFlags",
+    "all",
     "monologues",
     "cutscenes"
    ],
@@ -618,7 +713,7 @@
     "total": {
      "type": "integer"
     },
-    "questFlags": {
+    "all": {
      "type": "object",
      "additionalProperties": true
     },

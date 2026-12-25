@@ -78,7 +78,7 @@ export function renderSave(m, file, thumb) {
     ...(hero.books.length ? [fold(`Books and scrolls read (${n(hero.books.length)})`, chips(hero.books))] : [])));
 
   const k = hero.kills;
-  root.append(plate(`Kills (${n(k.total)})`, Object.keys(k.byKind).length ? table(["Kind", "Count"], Object.entries(k.byKind).slice(0, 25)) : el("p", "sub", "none")));
+  root.append(plate(`Kills (${n(k.total)})`, Object.keys(k.byKind).length ? table(["Kind", "Count"], Object.entries(k.byKind)) : el("p", "sub", "none")));
 
   const qrows = [bars(Object.fromEntries(Object.entries(q.states))), table(["Part", "Completed", "Active", "Failed", "Not started"], Object.entries(q.byAct).map(([a, c]) => [a, c.completed ?? 0, c.active ?? 0, c.failed ?? 0, c["not started"] ?? 0]))];
   const active = q.list.filter((x) => x.state === "active");
@@ -87,10 +87,14 @@ export function renderSave(m, file, thumb) {
     const rows = q.list.filter((x) => x.state === s);
     if (rows.length) qrows.push(fold(`${title} (${n(rows.length)})`, table(["Quest", "Part"], rows.map((x) => [x.title, x.act]))));
   }
+  const begun = q.list.filter((x) => x.state !== "not started" && x.steps.length);
+  if (begun.length) qrows.push(fold(`Quest steps (${n(begun.length)} quests)`, table(["Quest", "Step", "State"], begun.flatMap((x) => x.steps.map((s) => [x.title, s.name, s.state])))));
+  if (q.journal.length) qrows.push(fold(`Journal (${n(q.journal.length)} entries)`, table(["Day", "Time", "Category", "Entry", "Read"], q.journal.map((j) => [j.day, j.time || "", j.category, j.entry, j.read ? "yes" : "no"]))));
   root.append(plate("Quests", el("p", "sub", `${n(q.total)} quests in the journal database. Journal pages read: ${n(q.journalRead)} of ${n(q.journalEntries)}.`), ...qrows));
 
-  root.append(plate("Story", kv([["Story phases recorded", n(st.phases)], ["NPCs tracked", n(st.npcs)], ["Dialog flags", n(st.dialogFlags)], ["Stores", n(st.stores)], ["Map regions", n(st.mapRegions)], ["Modules visited", st.modulesVisited.join(", ")]]),
-    ...(Object.keys(m.variables.questFlags).length ? [fold(`Quest variables (${n(Object.keys(m.variables.questFlags).length)} of ${n(m.variables.total)} script variables)`, table(["Variable", "Value"], Object.entries(m.variables.questFlags)))] : [])));
+  root.append(plate("Story", kv([["Story phases recorded", n(st.phases)], ["NPCs tracked", n(st.npcs)], ["Dialog flags", n(st.dialogFlags)], ["Stores", n(st.stores.length)], ["Map regions", n(st.mapRegions)], ["Modules visited", st.modulesVisited.join(", ")]]),
+    ...(st.stores.length ? [fold("Merchants and storage", table(["Store", "Kind", "Items"], st.stores.map((s) => [s.tag, s.storage ? "storage" : "merchant", s.items.map((i) => `${i.name} × ${i.count}`).join(", ")])))] : []),
+    ...(Object.keys(m.variables.all).length ? [fold(`Script variables (${n(m.variables.total)})`, table(["Variable", "Value"], Object.entries(m.variables.all)))] : [])));
 
   root.append(plate("World", ...m.world.map((mod) => fold(`Module ${mod.module} (${mod.areas.length} areas)`, table(["Area", "Creatures", "Placeables", "Doors", "Waypoints", "Monsters", "Killed", "Loot"],
     mod.areas.map((a) => [`${a.name || a.resref} (${a.resref})`, a.creatures, a.placeables, a.doors, a.waypoints, a.monsters, a.monstersKilled, a.containerItems]))))));

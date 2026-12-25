@@ -108,9 +108,30 @@ def quests_of(save):
             "id": q["id"], "act": act_of(q["id"]), "title": loc(r.get("QuestLocName")) or loc(mp.get("LocName")) or pretty(q["id"]),
             "state": state, "primary": bool(r.get("Primary")), "phases": len(phases), "phasesDone": sum(1 for p in phases if p.get("Completed")),
             "phase": (loc(cp.get("LocPhaseName")) if cp else "") or None, "hint": (loc(cp.get("LocShortDescript")) if cp else "") or None,
+            "steps": [{"name": p.get("Name"), "state": "done" if p.get("Completed") else "failed" if p.get("Failed") else "open"} for p in phases if p.get("Name")],
         })
     out.sort(key=lambda q: q["id"])
     return out
+
+
+def journal_of(save, journal):
+    """Journal entries with the in-game clock they were written at. EntryCD is the game day, EntryTOD the milliseconds into it,
+    and the module says how many real minutes one game hour lasts."""
+    mph = next((v for v in (m["ifo"].root.get("Mod_MinPerHour") for m in save["modules"] if m["ifo"]) if v), None)
+    out = []
+    for j in journal:
+        cat, sep, key = (j.get("Entry") or "").partition(":")
+        tod = j.get("EntryTOD") or 0
+        out.append({"day": j.get("EntryCD") or 0, "time": f"{tod // (mph * 60000):02}:{tod % (mph * 60000) // (mph * 1000):02}" if mph else None,
+                    "category": label(cat) if sep else "Other", "entry": key if sep else cat, "read": bool(j.get("EntryRead"))})
+    return out
+
+
+def stores_of(smm, db):
+    """Merchants and the storage chests innkeepers keep (IsStorage)."""
+    return [{"tag": (s.get("Tag") or "").split(";")[0], "storage": bool(s.get("IsStorage")),
+             "items": [{"name": r["name"], "count": r["count"]} for r in (item_row(i, db) for i in s.get("ItemList") or [])]}
+            for s in (smm.get("StoreList") or [] if smm else [])]
 
 
 def world_of(save):
@@ -149,7 +170,6 @@ def summarize(save, db):
         if m["ifo"]:
             for v in m["ifo"].root.get("VarTable") or []: variables[v.get("Name")] = v.get("Value")
     for v in save["hero"].root.get("VarTable") or []: variables[v.get("Name")] = v.get("Value")
-    flags = {k: v for k, v in variables.items() if k and re.match(r"[qQ]\d", k)}
     unread = [x.get("UnReadQName") for x in (qdb.get("JournalQ") or [])] if qdb else []
     journal = qdb.get("Journal") or [] if qdb else []
     return {
@@ -161,11 +181,12 @@ def summarize(save, db):
                       "unreferencedBytes": a["gffUnreferenced"]},
         "hero": hero_of(save, db),
         "quests": {"total": len(qs), "states": dict(sorted(states.items())), "byAct": {k: dict(sorted(v.items())) for k, v in by_act.items() if v},
-                   "list": qs, "journalEntries": len(journal), "journalRead": sum(1 for j in journal if j.get("EntryRead")), "unreadQuests": sorted(unread)},
+                   "list": qs, "journalEntries": len(journal), "journalRead": sum(1 for j in journal if j.get("EntryRead")), "unreadQuests": sorted(unread),
+                   "journal": journal_of(save, journal)},
         "story": {"phases": len((qdb.get("StoryPhase") or [])) if qdb else 0, "npcs": len(smm.get("StoryNPC_list") or []) if smm else 0,
                   "dialogFlags": len(smm.get("DlgFlagList") or []) if smm else 0, "modulesVisited": [x.get("Mod_Name") for x in (smm.get("Meta_Mod_list") or [])] if smm else [],
-                  "mapRegions": len(smm.get("MapWorldRegions") or []) if smm else 0, "stores": len(smm.get("StoreList") or []) if smm else 0},
-        "variables": {"total": len(variables), "questFlags": dict(sorted(flags.items())),
+                  "mapRegions": len(smm.get("MapWorldRegions") or []) if smm else 0, "stores": stores_of(smm, db)},
+        "variables": {"total": len(variables), "all": dict(sorted((k, v) for k, v in variables.items() if k and isinstance(v, (int, float, str)))),
                       "monologues": sum(1 for k in variables if k and k.startswith("bMonologue")), "cutscenes": sum(1 for k in variables if k and "played" in k.lower())},
         "world": world_of(save),
     }

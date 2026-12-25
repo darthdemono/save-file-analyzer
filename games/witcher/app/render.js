@@ -52,7 +52,7 @@ export function md(m, source = null, heading = "#") {
   if (hero.books.length) L.push(`${h3} Books and scrolls read (${n(hero.books.length)})`, "", ...hero.books.map((b) => `- ${b}`), "");
   const k = hero.kills;
   L.push(`${h3} Kills (${n(k.total)})`, "");
-  if (Object.keys(k.byKind).length) L.push(...table(["Kind", "Count"], Object.entries(k.byKind).slice(0, 25)), "");
+  if (Object.keys(k.byKind).length) L.push(...table(["Kind", "Count"], Object.entries(k.byKind)), "");
   else L.push("_none_", "");
 
   L.push(`${h2} Quests`, "", `- **${n(q.total)} quests in the journal database:** ` + Object.entries(q.states).map(([s, x]) => `${x} ${s}`).join(", "),
@@ -65,10 +65,26 @@ export function md(m, source = null, heading = "#") {
     if (rows.length) L.push(`${h3} ${title} (${n(rows.length)})`, "", ...rows.map((x) => `- ${cell(x.title)} (${x.act})`), "");
   }
 
-  L.push(`${h2} Story`, "", `- **Story phases recorded:** ${n(st.phases)}  ·  **NPCs tracked:** ${n(st.npcs)}  ·  **Dialog flags:** ${n(st.dialogFlags)}  ·  **Stores:** ${n(st.stores)}`,
+  const begun = q.list.filter((x) => x.state !== "not started" && x.steps.length);
+  if (begun.length) {
+    L.push(`${h3} Quest steps`, "", "_Step names are the game's internal English notes._", "");
+    for (const x of begun) L.push(`#### ${cell(x.title)} (${x.act}, ${x.state})`, "", ...x.steps.map((s) => `- ${s.state}: ${cell(s.name)}`), "");
+  }
+  if (q.journal.length) {
+    const cats = {};
+    for (const j of q.journal) cats[j.category] = (cats[j.category] ?? 0) + 1;
+    L.push(`${h2} Journal`, "", "_Day and time are the in-game clock when the entry was written._", "");
+    L.push(...table(["Category", "Entries"], byCount(cats)), "");
+    L.push(...table(["Day", "Time", "Category", "Entry", "Read"], q.journal.map((j) => [j.day, j.time || "", j.category, cell(j.entry), j.read ? "yes" : "no"])), "");
+  }
+
+  L.push(`${h2} Story`, "", `- **Story phases recorded:** ${n(st.phases)}  ·  **NPCs tracked:** ${n(st.npcs)}  ·  **Dialog flags:** ${n(st.dialogFlags)}  ·  **Stores:** ${n(st.stores.length)}`,
     `- **Map regions:** ${n(st.mapRegions)}  ·  **Modules visited:** ${st.modulesVisited.join(", ")}`, "");
+  const shops = st.stores.filter((s) => !s.storage);
+  if (shops.length) L.push(`${h3} Merchants`, "", ...table(["Merchant", "Stacks", "Items on sale"], shops.map((s) => [cell(s.tag), s.items.length, s.items.reduce((a, i) => a + i.count, 0)])), "");
+  for (const s of st.stores.filter((s) => s.storage)) L.push(`${h3} Storage \`${s.tag}\``, "", ...(s.items.length ? table(["Item", "×"], s.items.map((i) => [cell(i.name), i.count])) : ["_empty_"]), "");
   L.push(`${h2} Variables`, "", `- **${n(v.total)} script variables**, ${n(v.monologues)} monologue flags, ${n(v.cutscenes)} cutscene flags`, "");
-  if (Object.keys(v.questFlags).length) L.push(...table(["Variable", "Value"], Object.entries(v.questFlags)), "");
+  if (Object.keys(v.all).length) L.push(...table(["Variable", "Value"], Object.entries(v.all).map(([k, x]) => [cell(k), cell(n(x))])), "");
 
   L.push(`${h2} World`, "");
   for (const mod of m.world)

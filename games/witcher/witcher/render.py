@@ -64,7 +64,7 @@ def md(m, source=None, heading="#"):
     if hero["books"]: L += [f"{h3} Books and scrolls read ({n(len(hero['books']))})", ""] + [f"- {b}" for b in hero["books"]] + [""]
     k = hero["kills"]
     L += [f"{h3} Kills ({n(k['total'])})", ""]
-    L += table(["Kind", "Count"], list(k["byKind"].items())[:25]) + [""] if k["byKind"] else ["_none_", ""]
+    L += table(["Kind", "Count"], list(k["byKind"].items())) + [""] if k["byKind"] else ["_none_", ""]
 
     L += [f"{h2} Quests", "", f"- **{n(q['total'])} quests in the journal database:** " + ", ".join(f"{v} {s}" for s, v in q["states"].items()),
           f"- **Journal pages read:** {n(q['journalRead'])} of {n(q['journalEntries'])}" + (f", unread in quests: {', '.join(q['unreadQuests'])}" if q["unreadQuests"] else ""), ""]
@@ -76,10 +76,26 @@ def md(m, source=None, heading="#"):
         rows = [x for x in q["list"] if x["state"] == state]
         if rows: L += [f"{h3} {title} ({n(len(rows))})", ""] + [f"- {cell(x['title'])} ({x['act']})" for x in rows] + [""]
 
-    L += [f"{h2} Story", "", f"- **Story phases recorded:** {n(st['phases'])}  ·  **NPCs tracked:** {n(st['npcs'])}  ·  **Dialog flags:** {n(st['dialogFlags'])}  ·  **Stores:** {n(st['stores'])}",
+    begun = [x for x in q["list"] if x["state"] != "not started" and x["steps"]]
+    if begun:
+        L += [f"{h3} Quest steps", "", "_Step names are the game's internal English notes._", ""]
+        for x in begun:
+            L += [f"#### {cell(x['title'])} ({x['act']}, {x['state']})", ""] + [f"- {s['state']}: {cell(s['name'])}" for s in x["steps"]] + [""]
+    if q["journal"]:
+        cats = Counter(j["category"] for j in q["journal"])
+        L += [f"{h2} Journal", "", "_Day and time are the in-game clock when the entry was written._", ""]
+        L += table(["Category", "Entries"], sorted(cats.items(), key=lambda kv: (-kv[1], kv[0]))) + [""]
+        L += table(["Day", "Time", "Category", "Entry", "Read"], [(j["day"], j["time"] or "", j["category"], cell(j["entry"]), "yes" if j["read"] else "no") for j in q["journal"]]) + [""]
+
+    L += [f"{h2} Story", "", f"- **Story phases recorded:** {n(st['phases'])}  ·  **NPCs tracked:** {n(st['npcs'])}  ·  **Dialog flags:** {n(st['dialogFlags'])}  ·  **Stores:** {n(len(st['stores']))}",
           f"- **Map regions:** {n(st['mapRegions'])}  ·  **Modules visited:** {', '.join(st['modulesVisited'])}", ""]
+    shops = [s for s in st["stores"] if not s["storage"]]
+    if shops:
+        L += [f"{h3} Merchants", ""] + table(["Merchant", "Stacks", "Items on sale"], [(cell(s["tag"]), len(s["items"]), sum(i["count"] for i in s["items"])) for s in shops]) + [""]
+    for s in (s for s in st["stores"] if s["storage"]):
+        L += [f"{h3} Storage `{s['tag']}`", ""] + (table(["Item", "×"], [(cell(i["name"]), i["count"]) for i in s["items"]]) if s["items"] else ["_empty_"]) + [""]
     L += [f"{h2} Variables", "", f"- **{n(var['total'])} script variables**, {n(var['monologues'])} monologue flags, {n(var['cutscenes'])} cutscene flags", ""]
-    if var["questFlags"]: L += table(["Variable", "Value"], list(var["questFlags"].items())) + [""]
+    if var["all"]: L += table(["Variable", "Value"], [(cell(k), cell(n(v))) for k, v in var["all"].items()]) + [""]
 
     L += [f"{h2} World", ""]
     for mod in m["world"]:

@@ -107,10 +107,26 @@ function questsOf(save) {
       state: failed ? "failed" : done ? "completed" : began ? "active" : "not started", primary: truthy(r.get("Primary")),
       phases: phases.length, phasesDone: phases.filter((p) => truthy(p.get("Completed"))).length,
       phase: (cp ? loc(cp.get("LocPhaseName")) : "") || null, hint: (cp ? loc(cp.get("LocShortDescript")) : "") || null,
+      steps: phases.filter((p) => p.get("Name")).map((p) => ({ name: p.get("Name"), state: truthy(p.get("Completed")) ? "done" : truthy(p.get("Failed")) ? "failed" : "open" })),
     });
   }
   out.sort((a, b) => cmp(a.id, b.id));
   return out;
+}
+
+function journalOf(save, journal) {
+  const mph = save.modules.map((m) => m.ifo && m.ifo.root.get("Mod_MinPerHour")).find((v) => v);
+  const two = (x) => String(x).padStart(2, "0");
+  return journal.map((j) => {
+    const entry = j.get("Entry") || "", i = entry.indexOf(":"), tod = j.get("EntryTOD") || 0;
+    return { day: j.get("EntryCD") || 0, time: mph ? two(Math.floor(tod / (mph * 60000))) + ":" + two(Math.floor((tod % (mph * 60000)) / (mph * 1000))) : null,
+      category: i < 0 ? "Other" : label(entry.slice(0, i)), entry: i < 0 ? entry : entry.slice(i + 1), read: truthy(j.get("EntryRead")) };
+  });
+}
+
+function storesOf(smm, db) {
+  return (smm ? smm.get("StoreList") || [] : []).map((s) => ({ tag: (s.get("Tag") || "").split(";")[0], storage: truthy(s.get("IsStorage")),
+    items: (s.get("ItemList") || []).map((i) => itemRow(i, db)).map((r) => ({ name: r.name, count: r.count })) }));
 }
 
 function worldOf(save) {
@@ -146,8 +162,8 @@ export function summarize(save, db) {
   const variables = {};
   for (const m of save.modules) if (m.ifo) for (const v of m.ifo.root.get("VarTable") || []) variables[v.get("Name")] = v.get("Value");
   for (const v of save.hero.root.get("VarTable") || []) variables[v.get("Name")] = v.get("Value");
-  const flags = {};
-  for (const k of Object.keys(variables).sort()) if (k && /^[qQ]\d/.test(k)) flags[k] = variables[k];
+  const all = {};
+  for (const k of Object.keys(variables).sort()) if (k && ["number", "string"].includes(typeof variables[k])) all[k] = variables[k];
   const unread = qdb ? (qdb.get("JournalQ") || []).map((x) => x.get("UnReadQName")) : [];
   const journal = qdb ? qdb.get("Journal") || [] : [];
   return {
@@ -156,10 +172,10 @@ export function summarize(save, db) {
     integrity: { files: save.files.length, gffResources: a.gffs, undecodedBytes: a.gapBytes + a.erfGap + a.headerUndecoded, unreferencedBytes: a.gffUnreferenced },
     hero: heroOf(save, db),
     quests: { total: qs.length, states: Object.fromEntries(Object.entries(states).sort((x, y) => cmp(x[0], y[0]))), byAct, list: qs, journalEntries: journal.length,
-      journalRead: journal.filter((j) => truthy(j.get("EntryRead"))).length, unreadQuests: [...unread].sort() },
+      journalRead: journal.filter((j) => truthy(j.get("EntryRead"))).length, unreadQuests: [...unread].sort(), journal: journalOf(save, journal) },
     story: { phases: qdb ? (qdb.get("StoryPhase") || []).length : 0, npcs: smm ? (smm.get("StoryNPC_list") || []).length : 0, dialogFlags: smm ? (smm.get("DlgFlagList") || []).length : 0,
-      modulesVisited: smm ? (smm.get("Meta_Mod_list") || []).map((x) => x.get("Mod_Name")) : [], mapRegions: smm ? (smm.get("MapWorldRegions") || []).length : 0, stores: smm ? (smm.get("StoreList") || []).length : 0 },
-    variables: { total: Object.keys(variables).length, questFlags: flags, monologues: Object.keys(variables).filter((k) => k && k.startsWith("bMonologue")).length,
+      modulesVisited: smm ? (smm.get("Meta_Mod_list") || []).map((x) => x.get("Mod_Name")) : [], mapRegions: smm ? (smm.get("MapWorldRegions") || []).length : 0, stores: storesOf(smm, db) },
+    variables: { total: Object.keys(variables).length, all, monologues: Object.keys(variables).filter((k) => k && k.startsWith("bMonologue")).length,
       cutscenes: Object.keys(variables).filter((k) => k && k.toLowerCase().includes("played")).length },
     world: worldOf(save),
   };

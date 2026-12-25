@@ -41,10 +41,13 @@ schema = {
             "reputationEntries": INT, "trackedQuest": NSTR, "trackedPhase": NSTR}),
         "quests": obj({
             "total": INT, "states": counter("state -> count"), "byAct": {"type": "object", "additionalProperties": counter("state -> count")},
-            "list": arr(obj({"id": STR, "act": STR, "title": STR, "state": {"enum": ["failed", "completed", "active", "not started"]}, "primary": BOOL, "phases": INT, "phasesDone": INT, "phase": NSTR, "hint": NSTR})),
-            "journalEntries": INT, "journalRead": INT, "unreadQuests": arr(NSTR)}),
-        "story": obj({"phases": INT, "npcs": INT, "dialogFlags": INT, "modulesVisited": arr(STR), "mapRegions": INT, "stores": INT}),
-        "variables": obj({"total": INT, "questFlags": {"type": "object", "additionalProperties": True}, "monologues": INT, "cutscenes": INT}),
+            "list": arr(obj({"id": STR, "act": STR, "title": STR, "state": {"enum": ["failed", "completed", "active", "not started"]}, "primary": BOOL, "phases": INT, "phasesDone": INT, "phase": NSTR, "hint": NSTR,
+                             "steps": arr(obj({"name": STR, "state": {"enum": ["done", "failed", "open"]}}))})),
+            "journalEntries": INT, "journalRead": INT, "unreadQuests": arr(NSTR),
+            "journal": arr(obj({"day": INT, "time": NSTR, "category": STR, "entry": STR, "read": BOOL}))}),
+        "story": obj({"phases": INT, "npcs": INT, "dialogFlags": INT, "modulesVisited": arr(STR), "mapRegions": INT,
+                      "stores": arr(obj({"tag": STR, "storage": BOOL, "items": arr(obj({"name": STR, "count": INT}))}))}),
+        "variables": obj({"total": INT, "all": {"type": "object", "additionalProperties": True}, "monologues": INT, "cutscenes": INT}),
         "world": arr(obj({"module": STR, "scripts": INT, "areas": arr(obj({k: (STR if k in ("resref", "name") else INT) for k in
                          ("resref", "name", "creatures", "placeables", "doors", "waypoints", "monsters", "monstersKilled", "containerItems")}))})),
     }),
