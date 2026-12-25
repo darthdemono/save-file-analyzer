@@ -15,6 +15,14 @@ TABLE = Path(__file__).resolve().parent.parent / "db_bb" / "world.json"
 AREA_FIX = {"21_0": "Hunter's Dream"}   # no lamp names the first map
 
 
+def map_name(map_id: str, w: dict | None = None) -> str | None:
+    """Area name of a loaded map id such as '0x18000000' (area byte, then block byte), None when no table names it."""
+    w = table() if w is None else w
+    n = int(map_id, 16)
+    area = f"{n >> 24}_{n >> 16 & 0xFF}"
+    return "Chalice Dungeon" if n >> 24 == 29 else AREA_FIX.get(area) or w.get("areas", {}).get(area)
+
+
 @lru_cache(maxsize=1)
 def table() -> dict:
     return json.loads(TABLE.read_text(encoding="utf-8")) if TABLE.exists() else {}

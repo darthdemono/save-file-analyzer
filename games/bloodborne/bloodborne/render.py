@@ -1,7 +1,11 @@
 """summary -> Markdown. Bold-label bullets and tables, no emoji, no em dashes."""
 from pathlib import Path
 
-from . import about, chalice, weapons
+from . import about, chalice, weapons, world
+
+# Save byte -> origin, numbered in the order of the game's creation menu (menu.msgbnd ids 402401 up). Only id 3 is checked against a save
+# (level 10 with 12/11/15/9/6/7), so only it is named. ponytail: add the rest from CharaInitParam or a save of each origin.
+ORIGINS = {3: "Violent Past"}
 
 
 
@@ -107,10 +111,10 @@ def render(s: dict, meta=None) -> str:
     c, h = s["character"], s["header"]
     out += [
         f"- **Character:** {c['name']}",
-        f"- **Origin (id):** {c['origin']}",
+        f"- **Origin:** {ORIGINS[c['origin']]}" if c["origin"] in ORIGINS else f"- **Origin (id):** {c['origin']}",
         f"- **Gender (id):** {c['gender']}",
         f"- **Voice (id):** {c['voice']}",
-        f"- **Loaded map (id):** {h['loadedMap']}",
+        f"- **Loaded map:** {place} (id {h['loadedMap']})" if (place := world.map_name(h["loadedMap"])) else f"- **Loaded map (id):** {h['loadedMap']}",
         f"- **Level:** {c['level']}" + ("" if c["level"] == c["levelFromStats"] else f" (the stats add up to level {c['levelFromStats']}: check this save)"),
         f"- **Play time:** {h['playtime']}",
         f"- **Deaths:** {c['deaths']}",

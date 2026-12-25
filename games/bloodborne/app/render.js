@@ -1,10 +1,12 @@
 // Port of bloodborne/render.py and validate.py. Byte-for-byte the same Markdown: tools/parity.mjs checks it.
 import { itemLabel } from './reader.js'
-import { worldLines } from './world.js'
+import { mapName, worldLines } from './world.js'
 import { chaliceLines } from './chalice.js'
 import { pickupsLines } from './pickups.js'
 import { weaponLines } from './weapons.js'
 
+// See bloodborne/render.py ORIGINS.
+const ORIGINS = { 3: 'Violent Past' }
 const fmt = (n) => Number(n).toLocaleString('en-US')
 const title = (k) => k.charAt(0).toUpperCase() + k.slice(1).toLowerCase()
 
@@ -37,10 +39,10 @@ export function render(s, db = {}) {
   const c = s.character, h = s.header
   out.push(
     `- **Character:** ${c.name}`,
-    `- **Origin (id):** ${c.origin}`,
+    ORIGINS[c.origin] ? `- **Origin:** ${ORIGINS[c.origin]}` : `- **Origin (id):** ${c.origin}`,
     `- **Gender (id):** ${c.gender}`,
     `- **Voice (id):** ${c.voice}`,
-    `- **Loaded map (id):** ${h.loadedMap}`,
+    mapName(h.loadedMap, db.world) ? `- **Loaded map:** ${mapName(h.loadedMap, db.world)} (id ${h.loadedMap})` : `- **Loaded map (id):** ${h.loadedMap}`,
     `- **Level:** ${c.level}` + (c.level === c.levelFromStats ? '' : ` (the stats add up to level ${c.levelFromStats}: check this save)`),
     `- **Play time:** ${h.playtime}`,
     `- **Deaths:** ${c.deaths}`,

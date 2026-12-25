@@ -4,6 +4,12 @@ import { isSet } from './flags.js'
 const AREA_FIX = { '21_0': "Hunter's Dream" }
 const label = (w, area) => AREA_FIX[area] || (w.areas && w.areas[area]) || (area ? 'map m' + area.replace('_', '_0') : 'global')
 
+export function mapName(mapId, w) {
+  const n = Number(mapId)
+  const area = `${n >>> 24}_${(n >>> 16) & 0xff}`
+  return n >>> 24 === 29 ? 'Chalice Dungeon' : AREA_FIX[area] || (w && w.areas && w.areas[area]) || null
+}
+
 function namesOf(rows, d, lay) {
   const seen = new Set()
   for (const r of rows) if (isSet(d, lay, r.flag)) seen.add(r.en || 'event ' + r.event)
