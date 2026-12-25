@@ -922,6 +922,7 @@ def md_for_character(ch, slot_no):
         or ch.get("equipped_armor")
         or ch.get("equipped_rings")
         or ch.get("equipped_ammo")
+        or ch.get("equipped_items")
     ):
         L += ["### Equipped  _(worn gear read from the equip slots)_", ""]
         L += [
@@ -947,6 +948,8 @@ def md_for_character(ch, slot_no):
                 L.append(f"- **Rings:** {', '.join(ch['equipped_rings'])}")
         if ch.get("equipped_ammo"):
             L.append(f"- **Ammo:** {', '.join(ch['equipped_ammo'])}")
+        if ch.get("equipped_items"):
+            L.append(f"- **Item slots:** {', '.join(ch['equipped_items'])}")
         L.append("")
 
     # A game with nothing to list gets no heading. Nightreign at roster tier has no

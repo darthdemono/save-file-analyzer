@@ -440,6 +440,57 @@ def dsr_find_anchor(buf):
         o = m + 1
 
 
+## @brief DSR equip-slot ids as distances from the stat anchor, in the game's own ChrAsm
+#  order. Measured on 25 character slots: shields sit in the "Left" words and swords in
+#  the "Right" ones. PtDE has no save here to check against, so it is not read.
+DSR_EQUIP = {
+    "weapons": (("Left Hand", 253), ("Right Hand", 257), ("Left Hand 2", 261), ("Right Hand 2", 265)),
+    "armors": (("Head", 285), ("Chest", 289), ("Hands", 293), ("Legs", 297)),
+    "rings": (305, 309),
+    "ammo": (269, 273, 277, 281),
+    "items": (313, 317, 321, 325, 329),
+}
+
+
+##
+# @brief Read DSR's equip slots. An id is named only when the same id sits in the
+# inventory under the slot's own category, so a moved block reads as nothing.
+# @return The @c equipped_* entries, empty ones left out.
+def dsr_equipped(buf, item_db, m):
+    owned = defaultdict(set)
+    start = buf.find(DS1_INV_ANCHOR, DS1_INV_START)
+    if start == -1:
+        return {}
+    end = buf.find(DS1_INV_END, start)
+    o = start
+    while o + 28 <= (end if end != -1 else len(buf)):
+        stype, iid = u32(buf, o + 4), u32(buf, o + 8)
+        owned[DS1_CAT.get(stype & 0xF0000000)].add(iid)
+        o += 28
+
+    def name(off, *cats):
+        iid = u32(buf, m + off)
+        for cat in cats:
+            if iid and iid in owned[cat]:
+                if cat == "goods" and iid in item_db.get("spells", {}):
+                    cat = "spells"
+                nm = ds1_resolve(item_db, cat, iid)
+                return None if nm == "Fists" else nm
+        return None
+
+    out = {}
+    for key, cat in (("equipped_weapons", "weapons"), ("equipped_armor", "armors")):
+        got = {slot: name(off, cat) for slot, off in DSR_EQUIP[cat]}
+        out[key] = {k: v for k, v in got.items() if v}
+    for key, part, cats in (
+        ("equipped_rings", "rings", ("rings",)),
+        ("equipped_ammo", "ammo", ("weapons",)),
+        ("equipped_items", "items", ("goods",)),
+    ):
+        out[key] = [n for n in (name(off, *cats) for off in DSR_EQUIP[part]) if n]
+    return {k: v for k, v in out.items() if v}
+
+
 ##
 # @brief Sort the DS1 inventory into categories. Shared by DSR and PtDE.
 # @return @c (buckets, unknown_count).
@@ -548,7 +599,9 @@ def dsr_parse(buf, item_db):
     m = dsr_find_anchor(buf)
     if m is None:
         return None
-    return ds1_character(buf, item_db, m, "dsr", u8(buf, m + DSR_NG_D) or 0)
+    ch = ds1_character(buf, item_db, m, "dsr", u8(buf, m + DSR_NG_D) or 0)
+    ch.update(dsr_equipped(buf, item_db, m))
+    return ch
 
 
 ##

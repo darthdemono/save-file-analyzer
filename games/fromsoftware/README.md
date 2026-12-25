@@ -157,7 +157,7 @@ What each game actually surfaces. A `no` means the field is not readable from th
 | Hollowing | humanity | yes | embered flag | no | no |
 | Playthrough (NG+) | DSR only | yes | yes | no | yes |
 | Inventory, named | yes | yes, with `+N` and infusion | yes | partial | yes, incl. key items and the storage box |
-| Equipped gear | no | no | weapons, armour, rings, ammo | no | no |
+| Equipped gear | DSR only: weapons, armour, rings, ammo, quick items | weapons, armour, rings, ammo, item slots | weapons, armour, rings, ammo | no | no |
 | Bonfires | 43, named, with kindle level | 77, named, by area | 77, named, by area | no | idols not read (region unmapped) |
 | Boss defeats by flag | 12 | 6 | 25 + 26 victory flags | no | no (region unmapped) |
 | Boss defeats by held soul | yes | yes | yes | yes | yes (Memories) |

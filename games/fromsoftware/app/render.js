@@ -794,8 +794,10 @@ function characterCard(slot, ch, bonfireTotal) {
   const eqWeapons = ch.equipped_weapons || {},
     eqArmor = ch.equipped_armor || {},
     eqRings = ch.equipped_rings || [],
-    eqAmmo = ch.equipped_ammo || [];
+    eqAmmo = ch.equipped_ammo || [],
+    eqItems = ch.equipped_items || [];
   if (
+    eqItems.length ||
     Object.keys(eqWeapons).length ||
     Object.keys(eqArmor).length ||
     eqRings.length ||
@@ -831,6 +833,11 @@ function characterCard(slot, ch, bonfireTotal) {
     }
     if (eqAmmo.length) {
       list.append(el("li", null, el("span", { class: "slot", text: "Ammo: " }), eqAmmo.join(", ")));
+    }
+    if (eqItems.length) {
+      list.append(
+        el("li", null, el("span", { class: "slot", text: "Item slots: " }), eqItems.join(", ")),
+      );
     }
     card.append(
       section("Equipped", [

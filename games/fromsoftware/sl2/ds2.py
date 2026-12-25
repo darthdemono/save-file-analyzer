@@ -270,6 +270,61 @@ def ds2_name(buf):
     return name if is_valid_name(name) else None
 
 
+## @brief DS2 equip-slot ids at fixed slot offsets, checked on 56 characters: shields sit
+#  at the first weapon word and weapons at the second, armour words are the item id
+#  less @ref DS2_EQUIP_ARMOR_D, and every other word is the item id itself.
+DS2_EQUIP_WEAPONS = (
+    ("Left Hand", 0x18C), ("Right Hand", 0x190), ("Left Hand 2", 0x194),
+    ("Right Hand 2", 0x198), ("Left Hand 3", 0x19C), ("Right Hand 3", 0x1A0),
+)
+DS2_EQUIP_ARMOR = (("Head", 0x1A4), ("Chest", 0x1A8), ("Hands", 0x1AC), ("Legs", 0x1B0))
+DS2_EQUIP_ARMOR_D = 10000000
+DS2_EQUIP_AMMO = range(0x1B4, 0x1CC, 4)
+DS2_EQUIP_RINGS = range(0x1CC, 0x1DC, 4)
+DS2_EQUIP_ITEMS = range(0x1DC, 0x204, 4)
+
+
+##
+# @brief Read the DS2 equip slots. A word is named only when that item is also in the
+# inventory, so an empty slot (the bare-fist and no-item ids) reads as nothing. The
+# upgrade is shown only when every owned copy of the item agrees on it.
+# @return The @c equipped_* entries, empty ones left out.
+def ds2_equipped(buf, item_db):
+    owned = defaultdict(set)
+    for start, end in (DS2_INV_RANGE, DS2_KEY_RANGE):
+        for o in range(start, min(end, len(buf)) - 15, 16):
+            iid = u32(buf, o)
+            if iid in item_db:
+                owned[iid].add((u8(buf, o + DS2_REINF_OFF), u8(buf, o + DS2_INFUSE_OFF)))
+
+    def name(off, cats, add=0):
+        iid = (u32(buf, off) or 0) + add
+        if iid not in owned or item_db[iid][1] not in cats:
+            return None
+        nm, cat = item_db[iid]
+        if cat in DS2_UPGRADEABLE and len(owned[iid]) == 1:
+            reinf, infuse = next(iter(owned[iid]))
+            if cat == "weapons" and infuse in DS2_INFUSION:
+                nm = f"{DS2_INFUSION[infuse]} {nm}"
+            if reinf:
+                nm = f"{nm} +{reinf}"
+        return nm
+
+    hands = {s: name(o, ("weapons", "armors", "spells")) for s, o in DS2_EQUIP_WEAPONS}
+    armor = {s: name(o, ("armors",), DS2_EQUIP_ARMOR_D) for s, o in DS2_EQUIP_ARMOR}
+    out = {
+        "equipped_weapons": {k: v for k, v in hands.items() if v},
+        "equipped_armor": {k: v for k, v in armor.items() if v},
+    }
+    for key, offs, cats in (
+        ("equipped_rings", DS2_EQUIP_RINGS, ("rings",)),
+        ("equipped_ammo", DS2_EQUIP_AMMO, ("bolts",)),
+        ("equipped_items", DS2_EQUIP_ITEMS, ("consumables",)),
+    ):
+        out[key] = [n for n in (name(o, cats) for o in offs) if n]
+    return {k: v for k, v in out.items() if v}
+
+
 ##
 # @brief Sort both DS2 inventory regions into categories.
 # @return @c (buckets, unknown_count).
@@ -448,6 +503,7 @@ def ds2_parse(buf, item_db, game="ds2sotfs"):
         "key_items": inv.pop("keys", []),
         "inv": inv,
         "unknown_count": unknown,
+        **ds2_equipped(buf, item_db),
     }
 
 

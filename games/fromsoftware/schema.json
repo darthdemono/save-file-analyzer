@@ -439,28 +439,35 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "DS3 only, keyed by slot (\"Right Hand\", \"Left Hand 2\", …). Names carry infusion and +N."
+          "description": "DS3, DS2 and DS Remastered, keyed by slot (\"Right Hand\", \"Left Hand 2\", …). Names carry infusion and +N where the save settles them."
         },
         "equipped_armor": {
           "type": "object",
           "additionalProperties": {
             "type": "string"
           },
-          "description": "DS3 only: Head / Chest / Hands / Legs."
+          "description": "DS3, DS2 and DS Remastered: Head / Chest / Hands / Legs."
         },
         "equipped_rings": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "DS3 only, up to four."
+          "description": "DS3, DS2 and DS Remastered."
         },
         "equipped_ammo": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "DS3 only: arrows and bolts."
+          "description": "DS3, DS2 and DS Remastered: arrows and bolts."
+        },
+        "equipped_items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "DS2 and DS Remastered: the quick item slots."
         },
         "ring_effects": {
           "type": "array",

@@ -504,6 +504,67 @@ function ds2Inventory(buf, itemDb) {
   }
   return { buckets, unknown };
 }
+// DS2 equip-slot ids at fixed slot offsets. See sl2/ds2.py DS2_EQUIP_WEAPONS.
+const DS2_EQUIP_WEAPONS = [
+  ["Left Hand", 0x18c],
+  ["Right Hand", 0x190],
+  ["Left Hand 2", 0x194],
+  ["Right Hand 2", 0x198],
+  ["Left Hand 3", 0x19c],
+  ["Right Hand 3", 0x1a0],
+];
+const DS2_EQUIP_ARMOR = [
+  ["Head", 0x1a4],
+  ["Chest", 0x1a8],
+  ["Hands", 0x1ac],
+  ["Legs", 0x1b0],
+];
+const DS2_EQUIP_ARMOR_D = 10000000;
+function ds2Equipped(buf, itemDb) {
+  const owned = new Map();
+  for (const [start, end] of [DS2_INV_RANGE, DS2_KEY_RANGE]) {
+    for (let o = start; o + 16 <= Math.min(end, buf.length); o += 16) {
+      const iid = u32(buf, o);
+      if (!itemDb.has(iid)) continue;
+      if (!owned.has(iid)) owned.set(iid, new Set());
+      owned.get(iid).add(`${u8(buf, o + DS2_REINF_OFF)},${u8(buf, o + DS2_INFUSE_OFF)}`);
+    }
+  }
+  const name = (off, cats, add = 0) => {
+    const iid = (u32(buf, off) || 0) + add;
+    if (!owned.has(iid) || !cats.includes(itemDb.get(iid)[1])) return null;
+    let [nm, cat] = itemDb.get(iid);
+    if (DS2_UPGRADEABLE.has(cat) && owned.get(iid).size === 1) {
+      const [reinf, infuse] = [...owned.get(iid)][0].split(",").map(Number);
+      if (cat === "weapons" && DS2_INFUSION[infuse]) nm = `${DS2_INFUSION[infuse]} ${nm}`;
+      if (reinf) nm = `${nm} +${reinf}`;
+    }
+    return nm;
+  };
+  const slots = (list, cats, add) => {
+    const o = {};
+    for (const [slot, off] of list) {
+      const n = name(off, cats, add);
+      if (n) o[slot] = n;
+    }
+    return o;
+  };
+  const names = (from, to, cats) => {
+    const out = [];
+    for (let o = from; o < to; o += 4) {
+      const n = name(o, cats);
+      if (n) out.push(n);
+    }
+    return out;
+  };
+  return pruneEquipped({
+    equipped_weapons: slots(DS2_EQUIP_WEAPONS, ["weapons", "armors", "spells"]),
+    equipped_armor: slots(DS2_EQUIP_ARMOR, ["armors"], DS2_EQUIP_ARMOR_D),
+    equipped_rings: names(0x1cc, 0x1dc, ["rings"]),
+    equipped_ammo: names(0x1b4, 0x1cc, ["bolts"]),
+    equipped_items: names(0x1dc, 0x204, ["consumables"]),
+  });
+}
 // Every DS2 covenant discovered, with rank. Both runs are validated as a whole
 // (flag 0/1, rank 0..3, no rank without discovery) and the feature turns itself off
 // on any violation rather than printing a wrong rank. See sl2_to_md.py ds2_covenants.
@@ -557,6 +618,7 @@ function ds2Parse(buf, itemDb, game = "ds2sotfs") {
     key_items: keyItems,
     inv,
     unknown_count: unknown,
+    ...ds2Equipped(buf, itemDb),
   };
 }
 const DS2_BOSS_GATE = {
@@ -805,6 +867,57 @@ function ptdeFindAnchor(buf) {
   }
   return null;
 }
+// DSR equip-slot ids as distances from the stat anchor. See sl2/ds1.py DSR_EQUIP.
+const DSR_EQUIP_WEAPONS = [
+  ["Left Hand", 253],
+  ["Right Hand", 257],
+  ["Left Hand 2", 261],
+  ["Right Hand 2", 265],
+];
+const DSR_EQUIP_ARMOR = [
+  ["Head", 285],
+  ["Chest", 289],
+  ["Hands", 293],
+  ["Legs", 297],
+];
+function dsrEquipped(buf, itemDb, m) {
+  const owned = {};
+  const start = indexOf(buf, DS1_INV_ANCHOR, DS1_INV_START);
+  if (start === -1) return {};
+  let end = indexOf(buf, DS1_INV_END, start);
+  if (end === -1) end = buf.length;
+  for (let o = start; o + 28 <= end; o += 28) {
+    const cat = DS1_CAT[u32(buf, o + 4) & 0xf0000000];
+    (owned[cat] || (owned[cat] = new Set())).add(u32(buf, o + 8));
+  }
+  const name = (off, cat) => {
+    const iid = u32(buf, m + off);
+    if (!iid || !owned[cat]?.has(iid)) return null;
+    if (cat === "goods" && itemDb.spells && itemDb.spells.has(iid)) cat = "spells";
+    const nm = ds1Resolve(itemDb, cat, iid);
+    return nm === "Fists" ? null : nm;
+  };
+  const slots = (list, cat) => {
+    const o = {};
+    for (const [slot, off] of list) {
+      const n = name(off, cat);
+      if (n) o[slot] = n;
+    }
+    return o;
+  };
+  const names = (offs, cat) => offs.map((off) => name(off, cat)).filter(Boolean);
+  return pruneEquipped({
+    equipped_weapons: slots(DSR_EQUIP_WEAPONS, "weapons"),
+    equipped_armor: slots(DSR_EQUIP_ARMOR, "armors"),
+    equipped_rings: names([305, 309], "rings"),
+    equipped_ammo: names([269, 273, 277, 281], "weapons"),
+    equipped_items: names([313, 317, 321, 325, 329], "goods"),
+  });
+}
+function pruneEquipped(eq) {
+  for (const [k, v] of Object.entries(eq)) if (!Object.keys(v).length) delete eq[k];
+  return eq;
+}
 function ds1Inventory(buf, itemDb) {
   const buckets = {};
   let unknown = 0;
@@ -1013,7 +1126,8 @@ function ds1AttachFlags(ch, buf, table, game, known, events) {
 function dsrParse(buf, itemDb) {
   const m = dsrFindAnchor(buf);
   if (m === null) return null;
-  return ds1Character(buf, itemDb, m, "dsr", u8(buf, m + DSR_NG_D) || 0);
+  const ch = ds1Character(buf, itemDb, m, "dsr", u8(buf, m + DSR_NG_D) || 0);
+  return Object.assign(ch, dsrEquipped(buf, itemDb, m));
 }
 function ptdeParse(buf, itemDb) {
   const m = ptdeFindAnchor(buf);
