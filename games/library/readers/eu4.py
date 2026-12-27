@@ -19,7 +19,7 @@ def units(kinds):
 NAME = "Europa Universalis IV"
 SUFFIXES = (".eu4",)
 _TAIL = "Paradox Interactive/Europa Universalis IV*/save games"
-ROOTS = (f"~/.local/share/{_TAIL}", f"~/Documents/{_TAIL}", f"/mnt/*/Documents/{_TAIL}", f"/mnt/*/Backup/Documents/{_TAIL}")
+ROOTS = (f"~/.local/share/{_TAIL}", f"~/Documents/{_TAIL}", f"~/Games/Heroic/Prefixes/*/drive_c/users/steamuser/Documents/{_TAIL}", f"/mnt/*/Documents/{_TAIL}", f"/mnt/*/Backup/Documents/{_TAIL}")
 CACHE = Path(os.path.expanduser("~/.cache/save-file-analyzer/eu4"))
 TOKENS = Path(__file__).resolve().parent.parent / "db" / "eu4_tokens.json"
 VERSION = 5
