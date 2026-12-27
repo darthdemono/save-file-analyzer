@@ -13,7 +13,8 @@ BYTE, CHAR, WORD, SHORT, DWORD, INT, DWORD64, INT64, FLOAT, DOUBLE, STRING, RESR
 
 
 def text(b):
-    return b.decode("utf-8", "replace")
+    try: return b.decode("utf-8")
+    except UnicodeDecodeError: return b.decode("cp1250", "replace")  # developer names are Windows-1250 (Polish)
 
 
 class Gff:

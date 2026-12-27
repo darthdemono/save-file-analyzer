@@ -1,8 +1,8 @@
 // BioWare GFF V3.x reader. A port of witcher/gff.py: structs decode lazily, audit() is a flat pass.
 export class WitcherError extends Error {}
 
-const td = new TextDecoder("utf-8");
-const text = (b) => td.decode(b);
+const td = new TextDecoder("utf-8", { fatal: true }), pl = new TextDecoder("windows-1250");
+const text = (b) => { try { return td.decode(b); } catch { return pl.decode(b); } }; // developer names are Windows-1250 (Polish)
 const BYTE = 0, CHAR = 1, WORD = 2, SHORT = 3, DWORD = 4, INT = 5, DWORD64 = 6, INT64 = 7, FLOAT = 8, DOUBLE = 9, STRING = 10, RESREF = 11, LOCSTR = 12, VOID = 13, STRUCT = 14, LIST = 15;
 
 const safe = (x) => (x >= -9007199254740991n && x <= 9007199254740991n ? Number(x) : x.toString());
