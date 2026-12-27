@@ -82,6 +82,8 @@ def current_state(reader, files, parts, history):
 
 
 def everything(reader, files):
+    if hasattr(reader, "everything"):  # the reader lays out its whole combined report itself
+        return reader.everything(files)
     parts = {}
     history = combined(reader, files, parts)
     return current_state(reader, files, parts, history)

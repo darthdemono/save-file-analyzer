@@ -6,7 +6,7 @@ import re, struct, zlib
 from collections import Counter
 from math import ceil
 
-from lib.common import SaveError, base, blob, bullets, duration, mtime, table, when
+from lib.common import SaveError, base, blob, bullets, chart, duration, mtime, table, when
 from lib import rebelgalaxy_stations
 from lib.rebelgalaxy_pak import catalogue
 from lib.rebelgalaxy_save import FACTIONS, parse
@@ -96,8 +96,12 @@ def read(path):
     good = lambda n: game["commodities"].get(n, (f"Commodity {n}", None))[0]
     gear = lambda entries: sorted((items[i]["group"], items[i]["name"], items[i]["price"], mult) if i in items
                                   else ("", f"Item {i}", None, mult) for i, mult in entries)
+    places = {p["name"]: {k: p[k] for k in ("position", "faction", "station_id", "visited", "person")} for p in game_save["places"]}
+    wanted = {p["station_id"] for p in places.values()}
+    ids = {o["id"]: (o["name"], pretty(o["path"])) for o in game_save["objects"] if o["id"] in wanted and o["name"]}
+    factions = Counter(o["faction"] for o in game_save["objects"])
     boards_by_station = {p["name"]: p["missions"] for p in game_save["places"] if p["missions"]}
-    markets_by_place = {p["name"]: {"history": p["history"], "reference": [x[:3] for x in p["reference"]]}
+    markets_by_place = {p["name"]: {"history": p["history"], "reference": [x[:3] for x in p["reference"]], "updated": p["updated"]}
                         for p in game_save["places"] if any(map(any, p["history"]))}
     fleet_numbers = {}
     for o in game_save["objects"]:
@@ -108,7 +112,8 @@ def read(path):
         row_[4] = max(row_[4], max(s[1] for s in o["shields"]))
     return {"path": str(path), "version": game_save["version"], "play_seconds": game_save["play_seconds"],
             "saved_at": game_save["saved_at"], "ship_name": game_save["ship_name"], "tracked": game_save["tracked"],
-            "credits": player["credits"], "net_worth": game_save["net_worth"], "ship": ship, "weapons": weapons,
+            "credits": player["credits"], "earned": game_save["earned"], "clock": game_save["clock"], "stats": game_save["stats"],
+            "places": places, "ids": ids, "factions": factions, "unknown": game_save["unknown"], "ship": ship, "weapons": weapons,
             "hull": player["hull"], "shields": player["shields"], "position": player["position"],
             "cargo": [(good(i), units, "mission cargo" if flag else "") for i, flag, units in player["cargo"]],
             "fitted": gear(game_save["fitted"]), "stored": gear(game_save["stored"]),
@@ -189,66 +194,177 @@ def fold(title, body):
     return ["<details>", f"<summary>{title}</summary>", "", *body, "</details>", ""]
 
 
-def md(m):
-    missions = [(title or "Message", kind(title), reward(text), who, text) for title, text, who in m["missions"]]
-    offered = [r for _, _, r, _, _ in missions if r]
-    L = [f"# {NAME}: {m['ship_name']}", "", f"_Source: `{base(m['path'])}`_", "", "## At a glance", ""]
-    L += bullets([("Ship", f"{m['ship_name']}, {m['ship'][1].lower() if m['ship'] else 'class unknown'}"), ("Credits", m["credits"]),                   ("Play time", duration(m["play_seconds"])),
-                  ("Tracked mission", m["tracked"]), ("Weapons fitted", len(m["weapons"])),
-                  ("Missions and messages held", len(missions)),
-                  ("Rewards quoted in them", f"{sum(offered):,} credits over {len(offered)} offers" if offered else None),
-                  ("Sectors recorded", len(m["sectors"])), ("Stations in the save", len(m["stations"])),
-                  ("Ships in the saved world", sum(m["ships"].values())), ("File time", when(mtime(m["path"]))),
-                  ("Save version", m["version"])])
-    L += ["## Your ship", ""] + bullets([("Hull points", whole(m["hull"])), ("Position", ", ".join(f"{v:,.0f}" for v in m["position"])),
-                                        ("Saved on", when(m["saved_at"]))])
-    L += ["Each shield side stores two numbers; the first changes between saves, the second is steady.", ""]
-    L += table(["Shield side", "First", "Second"], [(n + 1, whole(a), whole(b)) for n, (a, b) in enumerate(m["shields"])])
-    L += ["## Cargo hold", ""] + table(["Good", "Units", "Note"], m["cargo"])
-    L += ["## Weapons fitted", ""] + table(["Weapon", "Type"], [(a, weapon(b)) for a, b in m["weapons"]])
-    L += ["## Fitted equipment", ""] + table(["Kind", "Item", "Game file price", "Stored multiplier"], m["fitted"])
-    L += ["## Stored equipment", ""] + table(["Kind", "Item", "Game file price", "Stored multiplier"], m["stored"])
-    L += ["## Faction standing", ""] + table(["Name", "Status", "Standing", "Guild rank"], standings(m["standing"][0]))
+# The exe's STAT_* names in their listed order; matching them to the saved counters is an inference.
+STATS = ("Fighters destroyed", "Capital ships destroyed", "Torpedoes shot down", "Containers salvaged", "Completed side missions",
+         "Asteroids mined", "Tractored objects", "Transponders hacked", "Bounties claimed", "Pirate lords hunted", "Merchants rescued",
+         "Blockades broken")
+
+
+def stat(m, i):
+    return m["stats"][i] if i < len(m["stats"]) else None
+
+
+def stats(m, first):
+    return [(STATS[i] if i < len(STATS) else f"Unknown counter {i + 1}", v, v - (stat(first, i) or 0)) for i, v in enumerate(m["stats"])]
+
+
+def faction(index):
+    if index is None or index >= len(FACTIONS):
+        return "none"
+    return PUBLIC.get(FACTIONS[index], FACTIONS[index])
+
+
+def texts(items):
+    """{text: key}, one key for each different mission text."""
+    return {text: f"T{n}" for n, text in enumerate(dict.fromkeys(t for t in items if t), 1)}
+
+
+def appendix(saves):
+    """One row per field with no section of its own, from every save's parser summary."""
+    names = sorted({k for m, _ in saves for k in m["unknown"]})
+    show = lambda v: f"{v:.6g}" if isinstance(v, float) else str(v)
+    single, many = [], []
+    for name in names:
+        found = [(rebelgalaxy_stations.day(m["clock"]), m["unknown"][name]) for m, _ in saves if name in m["unknown"]]
+        if all(f[0] == 1 for _, f in found):
+            changes = []
+            for d, f in found:
+                if not changes or show(f[4]) != changes[-1][1]:
+                    changes.append((d, show(f[4])))
+            line = "; ".join(f"day {d}: {v[:120]}" for d, v in changes[-6:])
+            single.append((name, len({show(f[4]) for _, f in found}), line))
+        else:
+            last = found[-1][1]
+            lowest, highest = min(f[2] for _, f in found), max(f[3] for _, f in found)
+            many.append((name, last[0], last[1], show(lowest)[:24], show(highest)[:24], show(last[4])[:24]))
+    return ["Meaning unknown unless the name says inferred. Nothing here is claimed about what a number does.", "",
+            "### One value per save", "", "The last six changes of each.", "",
+            *table(["Field", "Different values", "Value by day"], single),
+            "### Many records per save", "", "Records and distinct values are from the newest save that has the field; lowest and highest are over all saves.", "",
+            *table(["Field", "Records", "Distinct", "Lowest", "Highest", "Newest sample"], many)]
+
+
+def md(m, saves=None):
+    """The whole report. m is the save shown as now; saves is [(save, file time)] in clock order."""
+    saves = saves or [(m, mtime(m["path"]))]
+    first, today = saves[0][0], rebelgalaxy_stations.day(m["clock"])
+    boards = [x for items in m["boards"].values() for x in items]
+    key_of = texts([x["text"] for x in boards + m["accepted"]] + [text for _, text, _ in m["missions"]])
+    key = lambda text: key_of.get(text)
+    missions = [(title or "Message", kind(title), reward(text), who, key(text)) for title, text, who in m["missions"]]
+    visited = sorted(((p["visited"], location) for location, p in m["places"].items() if p["visited"]), reverse=True)
+    L = [f"# {NAME}: {m['ship_name']}", "", f"_Source: `{base(m['path'])}`_", "", "## Now", ""]
+    L += bullets([("Ship", m["ship_name"]), ("Class", m["ship"][1] if m["ship"] else "unknown"), ("Credits", m["credits"]),
+                  ("Lifetime earned", m["earned"]), ("Game day", today), ("Play time", duration(m["play_seconds"])),
+                  ("Tracked mission", m["tracked"]),
+                  ("Last station visited", rebelgalaxy_stations.station(visited[0][1], m)[0] if visited else None),
+                  ("Saved on", when(m["saved_at"])), ("File time", when(mtime(m["path"]))), ("Save version", m["version"])])
+
+    rows, last = [], None
+    for s, written in saves:
+        stand = {name: value for name, _, value, _ in standings(s["standing"][0])}
+        row_ = (rebelgalaxy_stations.day(s["clock"]), when(written), s["ship_name"], s["credits"], s["earned"], stat(s, 4), stat(s, 8), stat(s, 0),
+                stand.get("System Militia"), stand.get("Red Devil Cartel"), stand.get("Merchant's Guild"), s["tracked"])
+        if row_[0:1] + row_[2:] != last:
+            rows.append(row_)
+        last = row_[0:1] + row_[2:]
+    L += ["## Days", "", f"A game day is about {rebelgalaxy_stations.DAY} seconds on the save's clock, worked out from how price samples move between saves; "
+          "the save stores no day number, so day 0 is the start of the career.", ""]
+    L += table(["Day", "Saved on", "Ship", "Credits", "Earned", "Side missions", "Bounties", "Fighters", "System Militia", "Red Devil Cartel",
+                "Merchant's Guild", "Tracked mission"], rows)
+    if len(rows) > 2:
+        labels = range(1, len(saves) + 1)
+        L += chart("Credits", labels, [s["credits"] for s, _ in saves]) + chart("Lifetime earned", labels, [s["earned"] for s, _ in saves])
+
+    before = {r[0]: r[2] for r in standings(first["standing"][0])}
+    L += ["## Factions", ""] + table(["Name", "Status", "Standing", "Change since first save", "Guild rank"], [
+        (name, status, value, round(value - before.get(name, value), 1), r) for name, status, value, r in standings(m["standing"][0])])
     shown = [i for i, f in enumerate(FACTIONS) if f in PUBLIC]
     L += fold("Standing of every faction with every other", table(["Faction", *[PUBLIC[FACTIONS[i]] for i in shown]], [
         (PUBLIC[FACTIONS[i]], *[whole(m["standing"][i][j][1]) for j in shown]) for i in shown]))
-    L += ["## Missions accepted or running", ""] + table(["Title", "Reward", "Units", "Client or cargo", "Target", "From"], [
-        (x["title"], x["reward"] or None, x["units"] or None, x["client"], x["target"], x["station"]) for x in m["accepted"] if x["title"]])
-    L += ["## Missions held, by kind", "", "Kinds are sorted out from the titles.", ""]
+
+    L += ["## Ship", ""] + bullets([("Hull points", whole(m["hull"])), ("Position", ", ".join(f"{v:,.0f}" for v in m["position"]))])
+    L += ["Each shield side stores two numbers; the first changes between saves, the second is steady.", ""]
+    L += table(["Shield side", "First", "Second"], [(n + 1, whole(a), whole(b)) for n, (a, b) in enumerate(m["shields"])])
+    L += ["### Cargo hold", ""] + table(["Good", "Units", "Note"], m["cargo"])
+    L += ["### Weapons fitted", ""] + table(["Weapon", "Type"], [(a, weapon(b)) for a, b in m["weapons"]])
+    L += ["### Fitted equipment", ""] + table(["Kind", "Item", "Game file price", "Stored multiplier"], m["fitted"])
+    L += fold(f"Stored equipment ({len(m['stored'])})", table(["Kind", "Item", "Game file price", "Stored multiplier"], m["stored"]))
+
+    seen = {}
+    for s, _ in saves:
+        for x in s["accepted"]:
+            seen.setdefault(x["id"], rebelgalaxy_stations.day(s["clock"]))
+    L += ["## Missions", "", "Text keys (T1 and on) point to the table of mission texts below.", "", "### Accepted or running", ""]
+    L += table(["Title", "Reward", "Units", "Client or cargo", "Target", "Station", "First seen, day", "Target position", "Text"], [
+        (x["title"] or "(untitled)", x["reward"] or None, x["units"] or None, x["client"], x["target"], x["station"], seen.get(x["id"]),
+         "; ".join(", ".join(f"{v:,.0f}" for v in p) for p in x["points"]), key(x["text"])) for x in m["accepted"]])
     rows = []
     for name in sorted({k for _, k, _, _, _ in missions}):
         pay = [r for _, k, r, _, _ in missions if k == name and r]
         rows.append((name, sum(k == name for _, k, _, _, _ in missions), sum(pay) or None, max(pay, default=None)))
+    L += ["### Missions and messages held, by kind", "", "Kinds are sorted out from the titles.", ""]
     L += table(["Kind", "Held", "Credits quoted", "Best single reward"], sorted(rows, key=lambda r: -r[1]))
-    best = sorted((x for x in missions if x[2]), key=lambda x: -x[2])
     titles = Counter(t for t, _, _, _, _ in missions)
     L += ["### Titles held most often", ""] + table(["Title", "Held", "Kind"], [(t, n, kind(t)) for t, n in titles.most_common(20) if n > 1])
-    L += ["### Twenty best paying", ""] + table(["Title", "Kind", "Reward", "Who and where"], [x[:4] for x in best[:20]])
+    L += ["### Twenty best paying", ""] + table(["Title", "Kind", "Reward", "Who and where", "Text"], sorted((x for x in missions if x[2]), key=lambda x: -x[2])[:20])
     L += fold(f"All {len(missions)} missions and messages",
-              table(["Title", "Reward", "Who and where"], [(t, r, who) for t, _, r, who, _ in sorted(missions, key=lambda x: (x[0], x[4]))]))
-    L += fold("Full text of the twenty best paying",
-              table(["Title", "Text"], [(x[0], x[4].replace("|", "/")) for x in best[:20]]))
-    L += fold("Full text of other named contracts",
-              table(["Title", "Text"], sorted({(t, text.replace("|", "/")) for t, k, _, _, text in missions if k == "Other named contract"})[:150]))
-    L += [f"## Sectors recorded ({len(m['sectors'])})", "", ", ".join(sorted(m["sectors"])) or "none", ""]
+              table(["Title", "Reward", "Who and where", "Text"], sorted(((t, r, who, k) for t, _, r, who, k in missions), key=lambda x: (x[0], x[2]))))
+    L += fold(f"Mission texts ({len(key_of)})", table(["Key", "Text"], [(k, t.replace("|", "/")) for t, k in key_of.items()]))
+
+    L += ["## Story and record", "", "The names of these counters are inferred from the game's list of statistics and their order; check them against the in-game screen.", ""]
+    L += table(["Counter", "Now", "Change since first save"], stats(m, first))
+    L += ["### Other named contracts", ""] + table(["Title", "Text"], sorted({(t, k or "") for t, what, _, _, k in missions if what == "Other named contract"}))
+    L += ["### People and where they are", "", "A name stored on a location; that the person is there now is an inference.", ""]
+    L += table(["Person", "Location"], sorted((p["person"], location) for location, p in m["places"].items() if p["person"]))
+
+    L += ["## Days at stations", "", "The last visit stamp is read as such by inference.", ""]
+    L += table(["Location", "Last visit, day", "Days ago"], [(rebelgalaxy_stations.station(location, m)[0], rebelgalaxy_stations.day(v), today - rebelgalaxy_stations.day(v)) for v, location in visited])
+
+    L += ["## Stations", ""] + rebelgalaxy_stations.md(m, rebelgalaxy_stations.history([s for s, _ in saves]), key, faction)
+
+    L += ["## World", ""] + rebelgalaxy_stations.trade(m)
+    L += fold("Shop catalogue: what each kind of station can sell, before difficulty and rank limits", rebelgalaxy_stations.shops(m))
+    with_fold = set(m["markets"]) | set(m["boards"])
+    L += fold("Other locations", table(["Location", "Faction", "Last visit, day", "Person", "Position"], [
+        (location, faction(p["faction"]), rebelgalaxy_stations.day(p["visited"]) if p["visited"] else None, p["person"],
+         ", ".join(f"{v:,.0f}" for v in p["position"])) for location, p in sorted(m["places"].items()) if location not in with_fold]))
+    L += fold(f"Sectors recorded ({len(m['sectors'])})", [", ".join(sorted(m["sectors"])) or "none", ""])
     by_type = {}
-    for station, what in m["stations"].items():
-        by_type.setdefault(post(what.split(" / ")[-1]), []).append(station)
-    L += [f"## Stations ({len(m['stations'])})", ""]
-    for what, names in sorted(by_type.items(), key=lambda kv: -len(kv[1])):
-        L += [f"### {what} ({len(names)})", "", ", ".join(sorted(names)), ""]
-    L += [f"## Ships in the saved world ({sum(m['ships'].values()):,})", ""] + table(["Maker or faction", "Hull", "Ships"], fleet(m["ships"]))
-    L += ["## Rocks, mines and crates in the saved world", ""] + table(["Object", "Count"], m["objects"].most_common())
-    L += ["## Hull and shields of everything in the saved world", ""]
-    L += table(["Object", "Count", "Hull low", "Hull high", "Shield first (most)", "Shield second (most)"], sorted(
-        ((n, c, whole(lo), whole(hi), whole(a), whole(b)) for n, (c, lo, hi, a, b) in m["object_numbers"].items()), key=lambda r: -r[1]))
-    L += rebelgalaxy_stations.md(m)
-    L += ["## Not listed", "", "The whole file is read. Numbers whose meaning is not known (kill-style counters, timers, rotations, internal ids) are left out.", ""]
+    for name, what in m["stations"].items():
+        by_type.setdefault(post(what.split(" / ")[-1]), []).append(name)
+    L += fold(f"Stations by type ({len(m['stations'])})", table(["Type", "Count", "Names"], [
+        (what, len(names), ", ".join(sorted(names))) for what, names in sorted(by_type.items(), key=lambda kv: -len(kv[1]))]))
+    L += fold(f"Ships in the saved world ({sum(m['ships'].values()):,})", table(["Maker or faction", "Hull", "Ships"], fleet(m["ships"])))
+    L += fold("Saved objects by faction", table(["Faction", "Objects"], [(faction(i), n) for i, n in m["factions"].most_common()]))
+    L += fold("Rocks, mines and crates in the saved world", table(["Object", "Count"], m["objects"].most_common()))
+    L += fold("Hull and shields of everything in the saved world",
+              table(["Object", "Count", "Hull low", "Hull high", "Shield first (most)", "Shield second (most)"], sorted(
+                  ((n, c, whole(lo), whole(hi), whole(a), whole(b)) for n, (c, lo, hi, a, b) in m["object_numbers"].items()), key=lambda r: -r[1])))
+    L += ["## Appendix: unknown fields", ""] + fold("Every other field in the save", appendix(saves))
     return L
 
 
+def everything(files):
+    """The combined report: the newest file's state once, with history stitched over every save."""
+    saves, failed = [], []
+    for f in files:
+        try:
+            saves.append((read(f), mtime(f)))
+        except (SaveError, OSError, ValueError, struct.error) as e:
+            failed.append((base(f), str(e)[:160]))
+    if not saves:
+        raise SaveError("no readable save")
+    newest = max(saves, key=lambda s: s[1])[0]
+    saves.sort(key=lambda s: s[0]["clock"])
+    L = md(newest, saves)
+    if failed:
+        L += ["## Not readable", ""] + table(["File", "Why"], failed)
+    return "\n".join(L).rstrip() + "\n"
+
+
 def row(m):
-    return m["ship_name"], {"Class": m["ship"][1] if m["ship"] else None, "Credits": m["credits"],                             "Play time": duration(m["play_seconds"]), "Hours": round(m["play_seconds"] / 3600, 2),
+    return m["ship_name"], {"Class": m["ship"][1] if m["ship"] else None, "Credits": m["credits"],                             "Play time": duration(m["play_seconds"]), "Game day": rebelgalaxy_stations.day(m["clock"]), "Hours": round(m["play_seconds"] / 3600, 2),
                             "Tracked mission": m["tracked"], "Missions held": len(m["missions"]), "Sectors": len(m["sectors"]),
                             "Stations": len(m["stations"]), "Ships in world": sum(m["ships"].values())}
 

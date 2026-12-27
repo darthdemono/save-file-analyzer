@@ -4,8 +4,10 @@ FACTIONS = (("MERCHANTSGUILD", ("MERCHANT GUILD",)), ("MERCENARIESGUILD", ("MERC
             ("NEUTRAL", ("NEUTRAL", "HUMAN NEUTRAL")))
 
 
-def station_of(location, stations):
-    """Saved station object for a location record, as (name, model) or None."""
+def station_of(location, stations, ident=None, by_id={}):
+    """Saved station object for a location record, as (name, model) or None. The object id wins over the name."""
+    if ident in by_id:
+        return by_id[ident]
     for name in (location, f"{location} Station", f"{location} Outpost"):
         if name in stations:
             return name, stations[name]
