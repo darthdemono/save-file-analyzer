@@ -16,7 +16,8 @@ SUFFIXES = (".zbs", ".zbs_bkup")
 ROOTS = ("/mnt/*/Backup/Documents/My Games/Double Damage Games/RebelGalaxy",
          "/mnt/*/Documents/My Games/Double Damage Games/RebelGalaxy",
          "~/Documents/My Games/Double Damage Games/RebelGalaxy",
-         "~/Games/Heroic/Prefixes/default/*/pfx/drive_c/users/steamuser/Documents/My Games/Double Damage Games/RebelGalaxy")
+         "~/Games/Heroic/Prefixes/default/*/pfx/drive_c/users/steamuser/Documents/My Games/Double Damage Games/RebelGalaxy",
+         "/mnt/nobara-data/Backup/user/RebelGalaxy/snapshots")  # written by Rega-Save; the history comes from these
 
 
 def strings(d):
@@ -192,9 +193,7 @@ def md(m):
     missions = [(title or "Message", kind(title), reward(text), who, text) for title, text, who in m["missions"]]
     offered = [r for _, _, r, _, _ in missions if r]
     L = [f"# {NAME}: {m['ship_name']}", "", f"_Source: `{base(m['path'])}`_", "", "## At a glance", ""]
-    L += bullets([("Ship", f"{m['ship_name']}, {m['ship'][1].lower() if m['ship'] else 'class unknown'}"), ("Credits", m["credits"]), ("Net worth", m["net_worth"]),
-                  ("Play time", duration(m["play_seconds"])),
-                  ("Net worth per hour", round(m["net_worth"] / (m["play_seconds"] / 3600)) if m["play_seconds"] > 60 else None),
+    L += bullets([("Ship", f"{m['ship_name']}, {m['ship'][1].lower() if m['ship'] else 'class unknown'}"), ("Credits", m["credits"]),                   ("Play time", duration(m["play_seconds"])),
                   ("Tracked mission", m["tracked"]), ("Weapons fitted", len(m["weapons"])),
                   ("Missions and messages held", len(missions)),
                   ("Rewards quoted in them", f"{sum(offered):,} credits over {len(offered)} offers" if offered else None),
@@ -207,8 +206,8 @@ def md(m):
     L += table(["Shield side", "First", "Second"], [(n + 1, whole(a), whole(b)) for n, (a, b) in enumerate(m["shields"])])
     L += ["## Cargo hold", ""] + table(["Good", "Units", "Note"], m["cargo"])
     L += ["## Weapons fitted", ""] + table(["Weapon", "Type"], [(a, weapon(b)) for a, b in m["weapons"]])
-    L += ["## Fitted equipment", ""] + table(["Kind", "Item", "Shop price", "Stored multiplier"], m["fitted"])
-    L += ["## Stored equipment", ""] + table(["Kind", "Item", "Shop price", "Stored multiplier"], m["stored"])
+    L += ["## Fitted equipment", ""] + table(["Kind", "Item", "Game file price", "Stored multiplier"], m["fitted"])
+    L += ["## Stored equipment", ""] + table(["Kind", "Item", "Game file price", "Stored multiplier"], m["stored"])
     L += ["## Faction standing", ""] + table(["Name", "Status", "Standing", "Guild rank"], standings(m["standing"][0]))
     shown = [i for i, f in enumerate(FACTIONS) if f in PUBLIC]
     L += fold("Standing of every faction with every other", table(["Faction", *[PUBLIC[FACTIONS[i]] for i in shown]], [
@@ -249,8 +248,7 @@ def md(m):
 
 
 def row(m):
-    return m["ship_name"], {"Class": m["ship"][1] if m["ship"] else None, "Credits": m["credits"], "Net worth": m["net_worth"],
-                            "Play time": duration(m["play_seconds"]), "Hours": round(m["play_seconds"] / 3600, 2),
+    return m["ship_name"], {"Class": m["ship"][1] if m["ship"] else None, "Credits": m["credits"],                             "Play time": duration(m["play_seconds"]), "Hours": round(m["play_seconds"] / 3600, 2),
                             "Tracked mission": m["tracked"], "Missions held": len(m["missions"]), "Sectors": len(m["sectors"]),
                             "Stations": len(m["stations"]), "Ships in world": sum(m["ships"].values())}
 
@@ -273,11 +271,14 @@ def current(files):
 
 
 def latest(files):
-    """Newest save of each ship, since each ship name is a separate career."""
-    newest = {}
-    for f in files:
+    """Newest save of each career. A career keeps its stations when the ship changes, so one that
+    shares most of its stations with an already kept, newer save is the same career."""
+    kept = []
+    for f in reversed(files):
         try:
-            newest[read(f)["ship_name"]] = f
+            w = set(read(f)["stations"])
         except (SaveError, OSError, ValueError, struct.error):
             continue
-    return list(newest.values())
+        if not any(len(w & seen) > len(w) / 2 for _, seen in kept):
+            kept.append((f, w))
+    return [f for f, _ in kept]
