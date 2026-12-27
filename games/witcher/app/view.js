@@ -92,7 +92,7 @@ export function renderSave(m, file, thumb) {
   if (q.journal.length) qrows.push(fold(`Journal (${n(q.journal.length)} entries)`, table(["Day", "Time", "Category", "Entry", "Read"], q.journal.map((j) => [j.day, j.time || "", j.category, j.entry, j.read ? "yes" : "no"]))));
   root.append(plate("Quests", el("p", "sub", `${n(q.total)} quests in the journal database. Journal pages read: ${n(q.journalRead)} of ${n(q.journalEntries)}.`), ...qrows));
 
-  root.append(plate("Story", kv([["Story phases recorded", n(st.phases)], ["NPCs tracked", n(st.npcs)], ["Dialog flags", n(st.dialogFlags)], ["Stores", n(st.stores.length)], ["Map regions", n(st.mapRegions)], ["Modules visited", st.modulesVisited.join(", ")]]),
+  root.append(plate("Story", kv([["Story phase", st.phases.join(", ")], ["NPCs tracked", n(st.npcList.length)], ["Dialog flags", n(Object.keys(st.flags).length)], ["Stores", n(st.stores.length)], ["Map regions", n(st.mapRegions)], ["Modules visited", st.modulesVisited.join(", ")]]),
     ...(st.stores.length ? [fold("Merchants and storage", table(["Store", "Kind", "Items"], st.stores.map((s) => [s.tag, s.storage ? "storage" : "merchant", s.items.map((i) => `${i.name} × ${i.count}`).join(", ")])))] : []),
     ...(Object.keys(m.variables.all).length ? [fold(`Script variables (${n(m.variables.total)})`, table(["Variable", "Value"], Object.entries(m.variables.all)))] : [])));
 

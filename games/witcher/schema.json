@@ -3,6 +3,39 @@
  "$id": "https://savefileanalyzer.darthdemono.com/apps/witcher/schema.json",
  "title": "witcher save export",
  "description": "One summary per Witcher 1 save. Python (witcher/tw1.py) and JavaScript (app/tw1.js) produce identical documents, held together by tools/parity.mjs.",
+ "$defs": {
+  "step": {
+   "type": "object",
+   "required": [
+    "name",
+    "state",
+    "optional",
+    "steps"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "state": {
+     "enum": [
+      "done",
+      "failed",
+      "open"
+     ]
+    },
+    "optional": {
+     "type": "boolean"
+    },
+    "steps": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/step"
+     }
+    }
+   }
+  }
+ },
  "type": "object",
  "required": [
   "meta",
@@ -11,13 +44,16 @@
   "quests",
   "story",
   "variables",
-  "world"
+  "world",
+  "census"
  ],
  "additionalProperties": false,
  "properties": {
   "meta": {
    "type": "object",
    "required": [
+    "day",
+    "time",
     "saveName",
     "slot",
     "area",
@@ -31,6 +67,15 @@
    ],
    "additionalProperties": false,
    "properties": {
+    "day": {
+     "type": "integer"
+    },
+    "time": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
     "saveName": {
      "type": "string"
     },
@@ -103,6 +148,10 @@
   "hero": {
    "type": "object",
    "required": [
+    "day",
+    "time",
+    "killList",
+    "dialogs",
     "name",
     "level",
     "experience",
@@ -131,6 +180,28 @@
    ],
    "additionalProperties": false,
    "properties": {
+    "day": {
+     "type": "integer"
+    },
+    "time": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "killList": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "dialogs": {
+     "type": "object",
+     "description": "dialogue file -> replies heard",
+     "additionalProperties": {
+      "type": "integer"
+     }
+    },
     "name": {
      "type": "string"
     },
@@ -281,7 +352,8 @@
       "required": [
        "id",
        "weapon",
-       "attacks"
+       "attacks",
+       "names"
       ],
       "additionalProperties": false,
       "properties": {
@@ -299,6 +371,12 @@
        },
        "attacks": {
         "type": "integer"
+       },
+       "names": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
        }
       }
      }
@@ -378,7 +456,9 @@
        "kind",
        "market",
        "count",
-       "quest"
+       "quest",
+       "cost",
+       "effects"
       ],
       "additionalProperties": false,
       "properties": {
@@ -399,6 +479,15 @@
        },
        "quest": {
         "type": "boolean"
+       },
+       "cost": {
+        "type": "integer"
+       },
+       "effects": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
        }
       }
      }
@@ -414,6 +503,8 @@
        "market",
        "count",
        "quest",
+       "cost",
+       "effects",
        "slot"
       ],
       "additionalProperties": false,
@@ -435,6 +526,15 @@
        },
        "quest": {
         "type": "boolean"
+       },
+       "cost": {
+        "type": "integer"
+       },
+       "effects": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
        },
        "slot": {
         "type": [
@@ -510,6 +610,8 @@
        "phasesDone",
        "phase",
        "hint",
+       "desc",
+       "unmet",
        "steps"
       ],
       "additionalProperties": false,
@@ -552,27 +654,22 @@
          "null"
         ]
        },
+       "desc": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "unmet": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
        "steps": {
         "type": "array",
         "items": {
-         "type": "object",
-         "required": [
-          "name",
-          "state"
-         ],
-         "additionalProperties": false,
-         "properties": {
-          "name": {
-           "type": "string"
-          },
-          "state": {
-           "enum": [
-            "done",
-            "failed",
-            "open"
-           ]
-          }
-         }
+         "$ref": "#/$defs/step"
         }
        }
       }
@@ -633,8 +730,9 @@
    "type": "object",
    "required": [
     "phases",
-    "npcs",
-    "dialogFlags",
+    "npcList",
+    "flags",
+    "spawns",
     "modulesVisited",
     "mapRegions",
     "stores"
@@ -642,13 +740,93 @@
    "additionalProperties": false,
    "properties": {
     "phases": {
-     "type": "integer"
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
     },
-    "npcs": {
-     "type": "integer"
+    "npcList": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "npc",
+       "phase",
+       "previous",
+       "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "npc": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "phase": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "previous": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "state": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       }
+      }
+     }
     },
-    "dialogFlags": {
-     "type": "integer"
+    "flags": {
+     "type": "object",
+     "description": "dialogue flag -> value",
+     "additionalProperties": {
+      "type": "integer"
+     }
+    },
+    "spawns": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "set",
+       "template",
+       "note",
+       "killed",
+       "spawned"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "set": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "template": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "note": {
+        "type": "string"
+       },
+       "killed": {
+        "type": "integer"
+       },
+       "spawned": {
+        "type": "integer"
+       }
+      }
+     }
     },
     "modulesVisited": {
      "type": "array",
@@ -666,6 +844,7 @@
       "required": [
        "tag",
        "storage",
+       "lastUsed",
        "items"
       ],
       "additionalProperties": false,
@@ -675,6 +854,12 @@
        },
        "storage": {
         "type": "boolean"
+       },
+       "lastUsed": {
+        "type": [
+         "integer",
+         "null"
+        ]
        },
        "items": {
         "type": "array",
@@ -732,6 +917,7 @@
     "required": [
      "module",
      "scripts",
+     "lastSeen",
      "areas"
     ],
     "additionalProperties": false,
@@ -741,6 +927,57 @@
      },
      "scripts": {
       "type": "integer"
+     },
+     "lastSeen": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "required": [
+         "day",
+         "time",
+         "experience",
+         "kills",
+         "area",
+         "weather"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "day": {
+          "type": "integer"
+         },
+         "time": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "experience": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "kills": {
+          "type": "integer"
+         },
+         "area": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "weather": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         }
+        }
+       }
+      ]
      },
      "areas": {
       "type": "array",
@@ -755,7 +992,9 @@
         "waypoints",
         "monsters",
         "monstersKilled",
-        "containerItems"
+        "containerItems",
+        "notes",
+        "left"
        ],
        "additionalProperties": false,
        "properties": {
@@ -785,10 +1024,32 @@
         },
         "containerItems": {
          "type": "integer"
+        },
+        "notes": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "left": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
         }
        }
       }
      }
+    }
+   }
+  },
+  "census": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "description": "field -> occurrences",
+    "additionalProperties": {
+     "type": "integer"
     }
    }
   }

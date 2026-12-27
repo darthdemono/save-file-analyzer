@@ -27,6 +27,7 @@ A **LocString** is `u32 total, u32 strref, u32 count`, then `(language id, lengt
 
 ## What lives where
 
+- **Clock:** `player.utc` `RegDay` (0-based) and `RegTime` (milliseconds into the day); a game hour is `Mod_MinPerHour` real minutes (IFO). Journal entries use the same scale (`EntryCD`, `EntryTOD`). Each module's IFO keeps a frozen copy of the player (`Mod_PlayerList`) from the last time he was in it.
 - **Geralt** (`player.utc`, also repeated in the module's IFO): level (`ExpLevel`), `Experience`, `Gold`, `ItemList` and `Equip_ItemList` (full item structs, names included), `KnownList0` (spell ids; `db_tw1/spells.json` maps them to signs), `CharAbilities`, `StyleList`, `AlchIdent`/`AlchKnowledge`, `READBOOK_lst`, `KillList`, and `VarTable` (script variables).
 - **Quests** (`*.qst`): one `MainPhase` struct with `QuestBegan`, `Completed`, `Failed`, `CurrPhase` and a `Phases` list; each phase has localized names and descriptions. A quest is "not started" until `QuestBegan` is set.
 - **Areas** (`GIT`): creature, placeable, door, waypoint and monster lists; `WasKilled` on a monster record marks a kill. `ARE` carries the localized area name.

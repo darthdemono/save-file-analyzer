@@ -2,7 +2,7 @@
 
 **Read a Witcher 1 save and get back a plain report of the run: Geralt's level and gold, what he carries, every quest and where it stands, and what he has learned to brew. Browser or command line.**
 
-A Witcher save is a 25 MB bag of quest files, item lists and area dumps, and the game never adds them up for you. I wanted the total: how far along I am, what is in my pack, which quests are open and what each one wants next. This prints it. Give it a folder of saves and it prints the history instead, in the order the saves were made.
+A Witcher save is a 25 MB bag of quest files, item lists and area dumps, and the game never adds them up for you. I wanted the total: how far along I am, what is in my pack, which quests are open and what each one wants next. This prints it. Give it a folder of saves and it prints the history instead, one section per in-game day.
 
 ## Use it
 
@@ -10,7 +10,7 @@ A Witcher save is a 25 MB bag of quest files, item lists and area dumps, and the
 python3 witcher_to_md.py                              # the newest save it can find on this machine
 python3 witcher_to_md.py "000041 - Swamp Forest-038.TheWitcherSave" -o run.md     # Markdown
 python3 witcher_to_md.py "000041 - Swamp Forest-038.TheWitcherSave" -o run.json   # JSON, against schema.json
-python3 witcher_to_md.py saves/ -o history.md         # a whole folder: forks, journey charts, first-appearance tables
+python3 witcher_to_md.py saves/ -o history.md         # a whole folder: days, places, people, quests, forks and charts
 python3 -m http.server 8777 --bind 127.0.0.1         # then open http://127.0.0.1:8777/ for the web app
 ```
 
@@ -24,7 +24,8 @@ The report prints one other number next to it: a few thousand bytes of leftover 
 
 ## What it can't tell you
 
-- **Play time.** The save carries no clock. The combined history orders saves by slot number and says so.
+- **Real play time.** Not found in the save. The in-game day and time are there and the report uses them; saves are ordered by file time, because the game clock cannot order two forks. Something first seen in a save is dated as a range between that save and its parent.
+- **Meanings not worked out.** Dialogue reply ids, flag values, condition and weather codes are printed as stored, or only counted.
 - **The game's own ability names.** Item, quest and area names are stored in the save in English. Abilities are stored as internal ids, so `StyleSteelStrong1` is shown as "Style Steel Strong 1".
 - **Anything about the other Witcher games.** I have no saves from them, so I haven't tried.
 

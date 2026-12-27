@@ -6,6 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from witcher import container
+from witcher.tw1 import clock
 from witcher.errors import WitcherError
 from witcher_to_md import load_db, summarize_file
 
@@ -39,6 +40,14 @@ class Saves(unittest.TestCase):
         for f in files[:: max(1, len(files) // 4)]:
             with self.subTest(save=f.name):
                 jsonschema.validate(json.loads(json.dumps(summarize_file(f, db), default=list)), schema)
+
+    def test_clock(self):
+        self.assertEqual(clock(28, 1232705, 4), (29, "05:08"))
+        files = saves()
+        if not files: self.skipTest("no local saves")
+        m = summarize_file(files[-1], load_db())
+        now = (m["hero"]["day"], m["hero"]["time"])
+        self.assertTrue(all((j["day"], j["time"]) <= now for j in m["quests"]["journal"]))
 
     def test_junk_is_refused_cleanly(self):
         for blob in (b"", b"RGMH" + b"\0" * 100, b"not a save" * 1000):
