@@ -41,7 +41,7 @@ class RebelGalaxy(unittest.TestCase):
         place += text("Ann") + bytes(12)
         s = P.Stream(place)
         got = P.location(s)
-        self.assertEqual((got["faction"], got["station_id"], got["visited"], got["person"]), (8, 77, 900.0, "Ann"))
+        self.assertEqual((got["faction"], got["station_id"], got["visited"], got["event_target"]), (8, 77, 900.0, "Ann"))
         self.assertEqual(s.p, len(place))
         thing = bytes(1) + text("Rock") + text("MEDIA/x") + bytes([10, 0, 0, 0]) + struct.pack("<IQQBQ", 0, 1, 2, 19, 55)
         thing += bytes(24 + 36) + struct.pack("<ffIIHd", 5, 100, 14, 0, 0, 0) + bytes(32 + 12)
@@ -63,10 +63,16 @@ class RebelGalaxy(unittest.TestCase):
 
     def test_stats_factions_texts_and_appendix(self):
         m = {"stats": [1] * 13, "clock": 81.0, "unknown": {"brand.new": (1, 1, 5, 5, 5)}}
-        self.assertEqual([r[0] for r in R.stats(m, m)][-2:], ["Blockades broken", "Unknown counter 13"])
+        self.assertEqual([r[0] for r in R.stats(m, m)][-2:], ["Merchants rescued", "Blockades broken"])
         self.assertEqual((R.faction(8), R.faction(2**32 - 1)), ("Merchant's Guild", "none"))
         self.assertEqual(R.texts(["a", "b", "a", ""]), {"a": "T1", "b": "T2"})
         self.assertIn("brand.new", "\n".join(R.appendix([(m, 0)])))
+
+    def test_equipment_fields(self):
+        import struct
+        from lib import rebelgalaxy_save as P
+        data = struct.pack("<IIIIIBfIf", 9, 0, 1, 2, 0, 0, 0, 40, 1.0)
+        self.assertEqual(P.equipment(P.Stream(data)), (9, True, 2, 40, 1.0))
 
     def test_guild_rank(self):
         self.assertEqual([R.rank(v) for v in (499, 500, 668, 711, 1000)], [0, 1, 4, 5, 10])

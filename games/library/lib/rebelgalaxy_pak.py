@@ -17,6 +17,7 @@ def tag(name):
     return v
 
 
+EVENT = 242883988  # node tag of one station event
 KEYS = {tag(k): k for k in ("NAME", "DISPLAY_NAME", "DESCRIPTION", "PRICE", "BASE_PRICE", "FACTION", "CLASS", "SPEED")}
 ID, MAKER = 0x00000164, 0x24E657D2
 
@@ -85,8 +86,14 @@ def catalogue():
     if not path:
         return None
     commodities, items = {}, {}
+    names = {"government": {}, "economy": {}, "event": {}}
     for name, (_, _, children) in entries(path):
-        for _, props, sub in children:
+        for tag_, props, sub in children:
+            kind = name[:-4].lower()
+            if kind in ("government", "economy") or (name.startswith("EVENT") and tag_ == EVENT):
+                if ID in props and "NAME" in props:
+                    names["event" if tag_ == EVENT else kind].setdefault(props[ID], props["NAME"])
+                continue
             if name == "COMMODITIES.DAT" and ID in props and "NAME" in props:
                 commodities.setdefault(props[ID], (props["NAME"], props.get("BASE_PRICE")))
                 continue
@@ -96,4 +103,4 @@ def catalogue():
                     "group": name.rsplit(".", 1)[0].replace("_", " ").title(), "name": props["NAME"],
                     "maker": props.get(MAKER, ""), "id": props.get(ID), "price": props["PRICE"], "sellers": factions,
                     "about": str(props.get("DESCRIPTION", ""))})
-    return {"commodities": commodities, "items": list(items.values())}
+    return {"commodities": commodities, "items": list(items.values()), **names}

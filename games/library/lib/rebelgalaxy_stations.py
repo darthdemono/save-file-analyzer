@@ -42,6 +42,13 @@ def good(number):
     return (catalogue() or {"commodities": {}})["commodities"].get(number, (f"Commodity {number}", None))
 
 
+def named(kind, ident):
+    """A government, economy or event name from the game files; the number without them."""
+    if ident is None or ident == 2**32 - 1:
+        return None
+    return (catalogue() or {}).get(kind, {}).get(ident, f"{kind.title()} {ident}")
+
+
 def station(location, m):
     """(name, model) of the station object at a saved location: by id, else by name."""
     place = m["places"].get(location, {})
@@ -82,11 +89,10 @@ def shops(m):
 
 def md(m, days, key, faction):
     """One fold per location with a market or a mission board. key(text) cites the mission text table."""
-    L = ["Price now is the newest of the 16 saved samples. Reference is a second price the save keeps per good; "
-         "reading it as the station's usual price is an inference, "
-         "and at many stations it holds zero, a small running number or a leftover value instead. "
+    L = ["Price now is the newest of the 16 saved samples. At last visit is the price list the game copied when you were last there. "
          "History has one row per game day; days no save covers are missing.", "",
          "Ship store and equipment bay stock are not in the save.", ""]
+    issued = {p["station_id"]: station(location, m)[0] for location, p in m["places"].items()}
     for location in sorted(set(m["markets"]) | set(m["boards"]) | set(days), key=lambda x: station(x, m)[0]):
         name, model = station(location, m)
         place, market = m["places"].get(location, {}), m["markets"].get(location)
@@ -96,19 +102,25 @@ def md(m, days, key, faction):
             body.append(f"Prices last updated {ago(m['clock'], market['updated'])}.")
         if place:
             body.append(f"Last visit: {'never' if not place['visited'] else ago(m['clock'], place['visited'])}. "
-                        f"Person: {place['person'] or 'none'}. Position: {', '.join(f'{v:,.0f}' for v in place['position'])}.")
+                        f"Position: {', '.join(f'{v:,.0f}' for v in place['position'])}.")
+        if place:
+            body.insert(1, f"Government: {named('government', place['government'])}. Economy: {named('economy', place['economy'])}. "
+                           f"Population: {place['population']:,}.")
+            event = named("event", place["event"])
+            if event:
+                body.append(f"Event: {event}" + (f", target {place['event_target']}" if place["event_target"] else "") + ".")
         body = [x for line in body for x in (line, "")]
         if market:
             rows = []
             for i in range(len(market["history"][-1])):
                 past = [h[i] for h in market["history"]]
-                price = market["reference"][i][0]
+                price = market["reference"][i] if place.get("visited") else 0
                 if any(past):
-                    rows.append((good(i + 1)[0], past[-1], min(past), max(past), price if price < 10**6 else None))
-            body += ["**Market now**", ""] + table(["Good", "Now", "Low", "High", "Reference"], rows)
+                    rows.append((good(i + 1)[0], past[-1], min(past), max(past), price if 0 < price < 10**6 else None))
+            body += ["**Market now**", ""] + table(["Good", "Now", "Low", "High", "At last visit"], rows)
         if m["boards"].get(location):
-            body += ["**Mission board**", ""] + table(["Title", "Client", "Target", "Reward", "Units", "Target position", "Text"], [
-                (x["title"], x["client"], x["target"], x["reward"] or None, x["units"] or None,
+            body += ["**Mission board**", ""] + table(["Title", "Client", "Target", "Issued at", "Reward", "Cargo units", "Target position", "Text"], [
+                (x["title"], x["client"], x["target"], issued.get(x["issuing_station_id"]), x["reward"] or None, x["cargo_units"] or None,
                  "; ".join(", ".join(f"{v:,.0f}" for v in p) for p in x["points"]), key(x["text"])) for x in m["boards"][location]])
         past = days.get(location)
         if past:
