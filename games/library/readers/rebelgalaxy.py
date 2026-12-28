@@ -4,6 +4,7 @@ No public format description exists. Read here: the header, the player's ship an
 weapons, and every named record (ships, stations, sectors, missions, people)."""
 import re, struct, zlib
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from math import ceil
 
 from lib.common import SaveError, base, blob, bullets, chart, duration, mtime, table, when
@@ -46,7 +47,28 @@ def pretty(path):
     return f"{parts[-2]} / {parts[-1].rsplit('.', 1)[0]}".replace("_", " ").title()
 
 
+_parsed = {}
+
+
+def preload(files):
+    """Parse every file once, on all cores; read() then answers from here."""
+    todo = [f for f in files if f not in _parsed]
+    with ProcessPoolExecutor() as pool:
+        _parsed.update((f, m) for f, m in zip(todo, pool.map(_attempt, todo)) if m)
+
+
+def _attempt(path):
+    try:
+        return parse_file(path)
+    except (SaveError, OSError, ValueError, struct.error):
+        return None  # read() parses it again and raises where the caller reports it
+
+
 def read(path):
+    return _parsed.get(path) or parse_file(path)
+
+
+def parse_file(path):
     try:
         d = zlib.decompressobj().decompress(blob(path))
     except zlib.error as e:
@@ -399,6 +421,7 @@ def current(files):
     """Publish only the career being played. Ship names change and repeat between careers, but each
     new game builds its own set of stations, so a save belongs if it shares most of the newest one's."""
     worlds = {}
+    preload(files)
     for f in files:
         try:
             worlds[f] = set(read(f)["stations"])
